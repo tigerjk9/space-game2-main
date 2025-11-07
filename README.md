@@ -3,7 +3,6 @@
 **우주를 지키는 최후의 전투기! 외계 함대를 격파하고 지구를 구하세요. 🚀**
 
 ![Gameplay Screenshot](https://user-images.githubusercontent.com/example/gameplay.gif)
-*(게임 플레이 GIF 또는 스크린샷을 여기에 추가하는 것을 권장합니다)*
 
 ---
 
