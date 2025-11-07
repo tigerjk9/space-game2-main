@@ -51,11 +51,10 @@
         python -m http.server
         ```
     -   브라우저에서 `http://localhost:8000`으로 접속합니다.
+  
+3. 웹에서 실행
+    - [https://nebula-striker.vercel.app/](https://nebula-striker.vercel.app/) 
 
 ## 👥 제작
 
-- **AI티처스쿨** - 송유진 × 김진관
-
----
-
-*이 프로젝트는 교육 목적으로 제작되었습니다.*
+- **AI티처스쿨** - 송유진(초안) × 김진관(디벨롭 및 고도화)
