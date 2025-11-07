@@ -31,6 +31,10 @@
                     <span class="key">B</span>
                     <span class="desc">폭탄 사용</span>
                 </div>
+                <div class="control-item">
+                    <span class="key">Ctrl+Shift+D</span>
+                    <span class="desc">개발자 콘솔 활성화</span>
+                </div>
             </div>
             <div class="tips">
                 <p>⭐ 에너지 아이템을 먹으면 무기가 강화됩니다!</p>
@@ -56,6 +60,45 @@
                 </div>
             </div>
         </div>
+        
+        <!-- 스토리 인트로 화면 -->
+        <div id="storyIntro" class="hidden">
+            <div class="story-content">
+                <h1 class="story-title">네뷸라 스트라이커</h1>
+                <div class="story-text">
+                    <p id="storyLine1" class="story-line"></p>
+                    <p id="storyLine2" class="story-line"></p>
+                    <p id="storyLine3" class="story-line"></p>
+                    <p id="storyLine4" class="story-line"></p>
+                    <p id="storyLine5" class="story-line"></p>
+                    <p id="storyLine6" class="story-line"></p>
+                    <p id="storyLine7" class="story-line"></p>
+                    <p id="storyLine8" class="story-line"></p>
+                    <p id="storyLine9" class="story-line"></p>
+                </div>
+                <button id="skipStory" class="story-btn">출격하기</button>
+            </div>
+        </div>
+        
+        <!-- 스토리 아웃트로 화면 -->
+        <div id="storyOutro" class="hidden">
+            <div class="story-content">
+                <h1 class="story-title">임무 완수</h1>
+                <div class="story-text">
+                    <p id="outroLine1" class="story-line"></p>
+                    <p id="outroLine2" class="story-line"></p>
+                    <p id="outroLine3" class="story-line"></p>
+                    <p id="outroLine4" class="story-line"></p>
+                    <p id="outroLine5" class="story-line"></p>
+                    <p id="outroLine6" class="story-line"></p>
+                    <p id="outroLine7" class="story-line"></p>
+                    <p id="outroLine8" class="story-line"></p>
+                    <p id="outroLine9" class="story-line"></p>
+                </div>
+                <button id="continueAfterStory" class="story-btn">계속</button>
+            </div>
+        </div>
+        
         <!-- 왼쪽 하단 UI 패널 -->
         <div id="ui">
             <div class="stats-panel">
@@ -119,12 +162,25 @@
             <div class="stage-text">Stage <span id="stageNumber">1</span></div>
         </div>
         
+        <!-- 보스 상태 표시 -->
+        <div id="bossStatus" class="hidden">
+            <div class="boss-status-content">
+                <div class="boss-icon">👾</div>
+                <div class="boss-info">
+                    <div class="boss-name" id="bossName">경비대장</div>
+                    <div class="boss-subtitle" id="bossSubtitle">Stage 1 Boss</div>
+                </div>
+            </div>
+        </div>
+        
         <!-- 일시정지 화면 -->
         <div id="pauseOverlay" class="hidden">
             <div class="pause-content">
                 <h1>⏸️ 일시정지</h1>
-                <button onclick="togglePause()" class="resume-btn">계속하기</button>
-                <button onclick="confirmRestart()" class="restart-btn">재시작</button>
+                <div class="pause-buttons">
+                    <button onclick="togglePause()" class="resume-btn">계속하기</button>
+                    <button onclick="confirmRestart()" class="restart-btn">재시작</button>
+                </div>
             </div>
         </div>
         
@@ -147,16 +203,39 @@
         
         <!-- 승리 화면 -->
         <div id="victoryScreen" class="hidden">
-            <div class="victory-content">
-                <h1>🎉 게임 클리어! 🎉</h1>
-                <p class="victory-message">모든 스테이지를 클리어했습니다!</p>
-                <div class="victory-score">
-                    <div class="score-label">최종 점수</div>
-                    <div class="score-value" id="finalScore">0</div>
-                </div>
+            <div id="victoryContent">
+                <h1>🏆 임무 완수!</h1>
+                <p class="victory-message">인류를 구한 영웅이 되었습니다!</p>
                 <div class="victory-buttons">
                     <button onclick="goToHome()" class="victory-btn home-btn">처음으로</button>
                     <button onclick="startRestartCountdown()" class="victory-btn restart-btn">다시 도전</button>
+                </div>
+            </div>
+            <!-- 극적인 점수/코인 모달 -->
+            <div id="victoryModal" class="victory-modal hidden">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>⚡ 임무 성과 ⚡</h2>
+                    </div>
+                    <div class="modal-stats">
+                        <div class="modal-stat score-stat">
+                            <div class="stat-icon">🎯</div>
+                            <div class="stat-info">
+                                <span class="stat-label">최종 점수</span>
+                                <span class="stat-number" id="modalVictoryScore">0</span>
+                            </div>
+                        </div>
+                        <div class="modal-stat coins-stat">
+                            <div class="stat-icon">💰</div>
+                            <div class="stat-info">
+                                <span class="stat-label">획득 코인</span>
+                                <span class="stat-number" id="modalVictoryCoins">0</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-buttons">
+                        <button onclick="goToHome()" class="modal-btn home-modal-btn">🏠 처음으로</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -197,21 +276,10 @@
                 <button id="closeShop" onclick="toggleShop()">닫기</button>
             </div>
         </div>
-        <div id="nameInput" class="hidden">
-            <h1>🏆 신기록 달성!</h1>
-            <p>최종 점수: <span id="nameInputScore">0</span></p>
-            <p class="name-prompt">이름을 입력하세요</p>
-            <input type="text" id="playerNameInput" maxlength="10" placeholder="이름 (최대 10자)" />
-            <button onclick="submitName()">확인</button>
-        </div>
         <div id="gameOver" class="hidden">
             <h1>게임 오버</h1>
             <p>최종 점수: <span id="finalScore">0</span></p>
             <button onclick="restartGame()">다시 시작</button>
-        </div>
-        <div id="leaderboard" class="hidden">
-            <h2>🏆 리더보드</h2>
-            <div id="leaderboardList"></div>
         </div>
         <div id="terminal" class="hidden">
             <div id="terminalHeader">
