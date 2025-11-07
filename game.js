@@ -58,18 +58,42 @@ let gamePaused = false;
 let pauseCountdown = 3; // 일시정지 후 재시작 카운트다운
 
 // 코인 및 상점 시스템
-let coins = parseInt(localStorage.getItem('spaceGameCoins')) || 0;
+let coins = 0; // 게임 시작 시 항상 0
 let lastCoinScore = 0; // 마지막으로 코인을 받은 점수
-let currentShip = localStorage.getItem('spaceGameCurrentShip') || 'red';
-let ownedShips = JSON.parse(localStorage.getItem('spaceGameOwnedShips')) || ['red'];
+let currentShip = 'red'; // 기본 우주선 (게임 시작 시 항상 red)
+let ownedShips = ['red']; // 보유 우주선 (게임 시작 시 항상 red만)
 
 // 스토리텔링 시스템 변수
 let typingIntervals = [];
 let currentStoryTimeout = null;
 
+// 개발자 모드 변수 (window 객체에 할당하여 안전하게 사용)
+window.godMode = false;
+window.invincibleMode = false;
+let invincibleTimeout = null;
+
 // 오디오 컨텍스트 및 사운드 시스템
 let audioContext;
 let masterGain;
+
+// HTML5 Audio 객체들 (실제 오디오 파일용)
+let audioFiles = {
+    bgm: {
+        menu: null,
+        gameplay: null,
+        boss: null
+    },
+    sfx: {
+        shoot: null,
+        explosion: null,
+        powerup: null,
+        hit: null,
+        victory: null,
+        bomb: null
+    }
+};
+
+let currentBGM = null; // 현재 재생 중인 배경음악
 
 // 오디오 초기화
 function initAudio() {
@@ -79,17 +103,38 @@ function initAudio() {
         masterGain.gain.value = 0.3;
         masterGain.connect(audioContext.destination);
     }
+    
+    // HTML5 Audio 파일 로드 (효과음만)
+    try {
+        // 효과음
+        audioFiles.sfx.shoot = new Audio('assets/audio/sfx/shoot.mp3');
+        audioFiles.sfx.explosion = new Audio('assets/audio/sfx/explosion.mp3');
+        audioFiles.sfx.powerup = new Audio('assets/audio/sfx/powerup.mp3');
+        audioFiles.sfx.hit = new Audio('assets/audio/sfx/hit.mp3');
+        audioFiles.sfx.victory = new Audio('assets/audio/sfx/victory.mp3');
+        audioFiles.sfx.bomb = new Audio('assets/audio/sfx/bomb.mp3');
+        
+        // 효과음 설정
+        Object.values(audioFiles.sfx).forEach(audio => {
+            if (audio) {
+                audio.volume = 0.5;
+            }
+        });
+        
+        console.log('✅ 효과음 파일 로드 시도');
+    } catch (e) {
+        console.log('⚠️ 오디오 파일 없음 - Web Audio API 사용');
+    }
 }
 
 // 배경 음악 (Web Audio API로 생성)
 let bgMusicSource = null;
 let bgMusicGain = null;
 
-// 배경음악 비활성화 (노이즈 문제로 제거)
-function startBackgroundMusic() {
-    return; // 배경음악 비활성화
-    if (!audioContext) return;
-    if (bgMusicSource) return; // 이미 재생 중이면 무시
+// 배경음악 재생 (비활성화됨)
+function startBackgroundMusic(type = 'gameplay') {
+    // 배경음악 비활성화 - 파일 없음
+    return;
     
     const now = audioContext.currentTime;
     
@@ -212,7 +257,9 @@ function startBackgroundMusic() {
 
 // 배경음악 정지 (비활성화됨)
 function stopBackgroundMusic() {
-    return; // 배경음악 비활성화
+    // 배경음악 비활성화 - 파일 없음
+    return;
+    
     if (bgMusicSource && audioContext) {
         const now = audioContext.currentTime;
         const fadeTime = 0.3;
@@ -254,8 +301,19 @@ function stopBackgroundMusic() {
     }
 }
 
-// 총 발사 효과음 ('뿅' 소리)
+// 총 발사 효과음
 function playShootSound() {
+    // HTML5 Audio 파일이 있으면 사용
+    if (audioFiles.sfx.shoot) {
+        try {
+            const sound = audioFiles.sfx.shoot.cloneNode();
+            sound.volume = 0.3;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+    
+    // Web Audio API 폴백
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -279,6 +337,17 @@ function playShootSound() {
 
 // 폭발 효과음
 function playExplosionSound() {
+    // HTML5 Audio 파일이 있으면 사용
+    if (audioFiles.sfx.explosion) {
+        try {
+            const sound = audioFiles.sfx.explosion.cloneNode();
+            sound.volume = 0.4;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+    
+    // Web Audio API 폴백
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -327,6 +396,17 @@ function playExplosionSound() {
 
 // 아이템 획득 효과음
 function playItemSound() {
+    // HTML5 Audio 파일이 있으면 사용
+    if (audioFiles.sfx.powerup) {
+        try {
+            const sound = audioFiles.sfx.powerup.cloneNode();
+            sound.volume = 0.5;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+    
+    // Web Audio API 폴백
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -357,6 +437,46 @@ function playItemSound() {
 }
 
 // 플레이어 우주선
+// 폭탄 효과음
+function playBombSound() {
+    if (audioFiles.sfx.bomb) {
+        try {
+            const sound = audioFiles.sfx.bomb.cloneNode();
+            sound.volume = 0.6;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+    // 폭발음으로 대체
+    playExplosionSound();
+}
+
+// 승리 효과음
+function playVictorySound() {
+    if (audioFiles.sfx.victory) {
+        try {
+            const sound = audioFiles.sfx.victory.cloneNode();
+            sound.volume = 0.6;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+}
+
+// 피격 효과음
+function playHitSound() {
+    if (audioFiles.sfx.hit) {
+        try {
+            const sound = audioFiles.sfx.hit.cloneNode();
+            sound.volume = 0.4;
+            sound.play().catch(e => {});
+            return;
+        } catch (e) {}
+    }
+    // 폭발음으로 대체
+    playExplosionSound();
+}
+
 const player = {
     x: canvas.width / 2,
     y: canvas.height - 80,
@@ -2245,7 +2365,13 @@ function updateEnemies() {
         
         // 플레이어와 충돌 체크
         if (checkCollision(player, enemy)) {
-            onPlayerDamage(20);
+            // 갓모드/무적 모드 체크 (안전한 방식)
+            const isGodMode = window.godMode || false;
+            const isInvincible = window.invincibleMode || false;
+            
+            if (!isGodMode && !isInvincible) {
+                onPlayerDamage(20); // 올바른 피격 처리 (무적 시스템 포함)
+            }
             enemies.splice(index, 1);
         }
     });
@@ -2512,6 +2638,15 @@ function drawBullets() {
 
 // UI 업데이트
 function updateUI() {
+    // 갓모드 체크 (안전한 방식)
+    try {
+        if (window.godMode && health < 9999) {
+            health = 9999;
+        }
+    } catch (e) {
+        // godMode 미정의 시 무시
+    }
+    
     // 새로운 UI 구조에 맞게 업데이트
     const scoreValue = document.querySelector('#score .stat-value');
     const healthValue = document.querySelector('#health .stat-value');
@@ -2526,8 +2661,7 @@ function updateUI() {
     if (currentTier > previousTier) {
         const earnedCoins = (currentTier - previousTier) * 5;
         coins += earnedCoins;
-        localStorage.setItem('spaceGameCoins', coins.toString());
-        console.log(`💰 [코인 획득] 점수: ${score}, lastCoinScore: ${lastCoinScore}, currentTier: ${currentTier}, previousTier: ${previousTier}, 코인 +${earnedCoins}, 총 코인: ${coins}`);
+        console.log(`💰 [코인 획득] 점수: ${score}, 코인 +${earnedCoins}, 총 코인: ${coins}`);
         addTerminalLine && addTerminalLine(`💰 +${earnedCoins} 코인 획득! (총 ${coins}코인)`, 'terminalSuccess');
     }
     
@@ -2561,9 +2695,7 @@ function gameOver() {
     // 보스 상태 UI 숨김
     hideBossStatus();
     
-    // 게임 오버 시 코인은 유지 (누적 시스템)
-    // 상점에서 사용한 코인은 localStorage에 저장됨
-    console.log(`[gameOver] 현재 코인: ${coins} (유지)`);
+    console.log(`[gameOver] 게임 종료 - 최종 점수: ${score}, 획득 코인: ${coins}`);
     
     // 게임 오버 화면 표시
     document.getElementById('gameOver').classList.remove('hidden');
@@ -2573,6 +2705,7 @@ function gameOver() {
 
 // 게임 시작 함수
 function startGame(selectedDifficulty) {
+    console.log('[startGame] 호출됨, 난이도:', selectedDifficulty);
     // 난이도 설정
     if (selectedDifficulty) {
         setDifficulty(selectedDifficulty);
@@ -2580,6 +2713,7 @@ function startGame(selectedDifficulty) {
     
     // 시작 화면 숨기고 스토리 표시
     document.getElementById('startScreen').classList.add('hidden');
+    console.log('[startGame] 시작 화면 숨김, 스토리 표시 시작');
     showStoryIntro();
 }
 
@@ -2593,9 +2727,55 @@ function actuallyStartGame() {
     lastHealthItemSpawn = Date.now();
     lastEnemySpawn = Date.now(); // 적 생성 타이머 초기화
     
-    // 코인 시스템 초기화 (중요!)
+    // 게임 변수 완전 초기화
+    score = 0;
+    health = 100;
+    weaponLevel = 1;
+    satellites = [];
+    bombs = 3; // 폭탄 3개로 리셋
+    currentStage = 1;
+    currentBoss = null;
+    bossActive = false;
+    defeatedBosses = [];
+    normalEnemiesDisabled = false;
+    enemySpeedMultiplier = 1.0;
+    
+    // 코인 시스템 초기화
+    coins = 0; // 코인 0으로 리셋
     lastCoinScore = 0;
-    console.log(`[actuallyStartGame] 게임 시작 - 현재 코인: ${coins}, lastCoinScore 초기화`);
+    
+    // 우주선 초기화 (기본 우주선만 보유)
+    currentShip = 'red';
+    ownedShips = ['red'];
+    localStorage.removeItem('spaceGameCurrentShip');
+    localStorage.removeItem('spaceGameOwnedShips');
+    
+    // 배열 초기화
+    playerBullets = [];
+    enemies = [];
+    enemyBullets = [];
+    powerUps = [];
+    healthItems = [];
+    explosions = [];
+    floatingNumbers = [];
+    
+    // 플레이어 위치 초기화
+    player.x = canvas.width / 2;
+    player.y = canvas.height - 80;
+    player.rotation = 0;
+    
+    // 부스터 초기화
+    boosterActive = false;
+    boosterGauge = 100;
+    
+    // 난이도 적용
+    applyStageDifficulty();
+    
+    console.log(`[actuallyStartGame] 게임 완전 초기화 - 점수: ${score}, 체력: ${health}, 코인: ${coins}, 폭탄: ${bombs}`);
+    
+    // UI 업데이트
+    updateUI();
+    updateShopUI(); // 우주선 상점 UI 업데이트 추가
     
     // 게임 컨트롤 버튼 표시
     const gameControls = document.querySelector('.game-controls');
@@ -2673,15 +2853,26 @@ function goToHome() {
     boosterActive = false;
     boosterGauge = 100;
     
-    // 홈으로 돌아갈 때도 코인 유지
-    console.log(`[goToHome] 현재 코인: ${coins} (유지)`);
+    // 코인 및 폭탄 리셋
+    coins = 0;
+    bombs = 3;
     
-    // 스테이지 및 폭탄 초기화
+    // 우주선 초기화 (기본 우주선만 보유)
+    currentShip = 'red';
+    ownedShips = ['red'];
+    localStorage.removeItem('spaceGameCurrentShip');
+    localStorage.removeItem('spaceGameOwnedShips');
+    
+    // 플레이어 이름 초기화
+    localStorage.removeItem('lastPlayerName');
+    
+    console.log(`[goToHome] 게임 상태 완전 리셋 (우주선 + 이름 포함)`);
+    
+    // 스테이지 초기화
     currentStage = 1;
     stageStartScore = 0;
     stageStartTime = 0; // 스테이지 시작 시간 초기화
     defeatedBosses = [];
-    bombs = 3;
     
     // 보스 상태 UI 숨김
     hideBossStatus();
@@ -2712,6 +2903,7 @@ function goToHome() {
     
     // UI 업데이트
     updateUI();
+    updateShopUI(); // 우주선 상점 UI 업데이트 추가
     
     // 코인 UI 명시적 업데이트
     const coinsValueElement = document.querySelector('#coins .stat-value');
@@ -2813,8 +3005,22 @@ function restartGame() {
         stageNumberElement.textContent = '1';
     }
     
-    // 재시작 시에도 코인 유지 (누적 시스템)
-    console.log(`[restartGame] 현재 코인: ${coins} (유지)`);
+    // 코인 리셋
+    coins = 0;
+    
+    // 우주선 초기화 (기본 우주선만 보유)
+    currentShip = 'red';
+    ownedShips = ['red'];
+    localStorage.removeItem('spaceGameCurrentShip');
+    localStorage.removeItem('spaceGameOwnedShips');
+    
+    // 플레이어 이름 초기화
+    localStorage.removeItem('lastPlayerName');
+    
+    console.log(`[restartGame] 게임 재시작 - 코인: ${coins}, 폭탄: ${bombs}, 우주선: ${currentShip}`);
+    
+    // UI 업데이트
+    updateUI();
     
     // 게임 컨트롤 버튼 표시 (재시작이므로)
     const gameControls = document.querySelector('.game-controls');
@@ -2836,6 +3042,7 @@ function restartGame() {
         victoryModal.classList.add('hidden');
     }
     updateUI();
+    updateShopUI(); // 우주선 상점 UI 업데이트 추가
     
     // 배경음악 재시작
     stopBackgroundMusic();
@@ -3161,9 +3368,17 @@ function gameLoop() {
 
 // 게임 초기화
 function initGame() {
-    // 페이지 로드 시 localStorage에서 코인 로드 (강제 초기화 제거)
-    // coins는 이미 라인 61에서 localStorage에서 로드됨
-    console.log(`[initGame] 초기 코인: ${coins}`);
+    // 페이지 로드 시 코인 0으로 초기화
+    coins = 0;
+    bombs = 3;
+    
+    // 우주선 초기화 (기본 우주선만 보유)
+    currentShip = 'red';
+    ownedShips = ['red'];
+    localStorage.removeItem('spaceGameCurrentShip');
+    localStorage.removeItem('spaceGameOwnedShips');
+    
+    console.log(`[initGame] 게임 초기화 - 코인: ${coins}, 폭탄: ${bombs}, 우주선: ${currentShip}`);
     
     createStars();
     createPlanets();
@@ -3176,22 +3391,59 @@ function initGame() {
     console.log('%c✨ 멋진 우주 여행을 즐기세요!', 'color: #ffaa00; font-size: 16px;');
     console.log('%c🔑 개발자신가요? Ctrl+Shift+D를 눌러보세요...', 'color: #888; font-size: 12px; font-style: italic;');
     
-    // 버튼 이벤트 리스너 등록
+    // 스토리 버튼 이벤트 리스너 등록
     const skipStoryBtn = document.getElementById('skipStory');
     if (skipStoryBtn) {
         skipStoryBtn.addEventListener('click', skipStory);
+        console.log('[initGame] ✅ 스토리 스킵 버튼 등록');
     }
     
     const continueBtn = document.getElementById('continueAfterStory');
     if (continueBtn) {
         continueBtn.addEventListener('click', continueAfterStory);
+        console.log('[initGame] ✅ 스토리 계속 버튼 등록');
+    }
+    
+    // 난이도 버튼 이벤트 리스너 등록
+    const difficultyButtons = document.querySelectorAll('.difficulty-btn');
+    console.log('[initGame] 발견된 난이도 버튼 개수:', difficultyButtons.length);
+    
+    if (difficultyButtons.length === 0) {
+        console.error('[initGame] ⚠️ 난이도 버튼을 찾을 수 없습니다!');
+    } else {
+        difficultyButtons.forEach((btn, index) => {
+            const difficulty = btn.getAttribute('data-difficulty');
+            console.log(`[initGame] 버튼 ${index + 1} - 난이도: ${difficulty}`);
+            
+            btn.addEventListener('click', function(e) {
+                console.log('=== 난이도 버튼 클릭 ===');
+                console.log('클릭된 난이도:', difficulty);
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // 모든 버튼의 선택 상태 제거
+                difficultyButtons.forEach(b => b.classList.remove('selected'));
+                // 현재 버튼 선택 상태 추가
+                this.classList.add('selected');
+                
+                // 게임 시작
+                console.log('[난이도 버튼] startGame 호출:', difficulty);
+                startGame(difficulty);
+            });
+        });
+        console.log('[initGame] ✅ 난이도 버튼 이벤트 리스너 등록 완료');
     }
     
     gameLoop();
 }
 
-// 게임 시작
-initGame();
+// 게임 시작 - DOM이 완전히 로드된 후 실행
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initGame);
+} else {
+    // DOM이 이미 로드된 경우 즉시 실행
+    initGame();
+}
 
 // ============================================
 // 상점 시스템
@@ -3262,6 +3514,233 @@ function updateShopUI() {
             card.classList.remove('owned', 'selected');
         }
     });
+    
+    // canvas에 우주선 그리기
+    drawShopShipPreview('red', 'shipPreviewRed');
+    drawShopShipPreview('blue', 'shipPreviewBlue');
+    drawShopShipPreview('black', 'shipPreviewBlack');
+}
+
+// 상점용 우주선 미리보기 그리기
+function drawShopShipPreview(shipType, canvasId) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // 배경 그라데이션
+    const gradient = ctx.createRadialGradient(100, 125, 30, 100, 125, 100);
+    gradient.addColorStop(0, 'rgba(0, 0, 50, 0.3)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0.8)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // 별 배경
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    for (let i = 0; i < 30; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const size = Math.random() * 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    // 우주선 중앙 위치
+    const shipX = 100;
+    const shipY = 100;
+    const scale = 2; // 크기 확대
+    
+    ctx.save();
+    ctx.translate(shipX, shipY);
+    ctx.scale(scale, scale);
+    
+    // 우주선 종류별 그리기
+    switch(shipType) {
+        case 'red':
+            drawShopRedShip(ctx);
+            break;
+        case 'blue':
+            drawShopBlueShip(ctx);
+            break;
+        case 'black':
+            drawShopBlackShip(ctx);
+            break;
+    }
+    
+    ctx.restore();
+}
+
+// 상점용 빨간 우주선
+function drawShopRedShip(ctx) {
+    // 그림자
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = 'rgba(255, 0, 0, 0.7)';
+    
+    // 후면 날개
+    ctx.fillStyle = '#660000';
+    ctx.beginPath();
+    ctx.moveTo(-9, 15);
+    ctx.lineTo(-14, 19);
+    ctx.lineTo(-9, 19);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.moveTo(9, 15);
+    ctx.lineTo(14, 19);
+    ctx.lineTo(9, 19);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 메인 몸체
+    ctx.fillStyle = '#ff0000';
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(-8, 21);
+    ctx.lineTo(-4, 21);
+    ctx.lineTo(-4, 24);
+    ctx.lineTo(4, 24);
+    ctx.lineTo(4, 21);
+    ctx.lineTo(8, 21);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 하이라이트
+    ctx.fillStyle = '#ff6666';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-5, 21);
+    ctx.lineTo(5, 21);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 콕핏
+    const gradient = ctx.createRadialGradient(0, 8, 0, 0, 8, 4);
+    gradient.addColorStop(0, '#00ffff');
+    gradient.addColorStop(1, '#003366');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 8, 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.shadowBlur = 0;
+}
+
+// 상점용 파란 우주선
+function drawShopBlueShip(ctx) {
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = 'rgba(0, 100, 255, 0.7)';
+    
+    // 날개
+    ctx.fillStyle = '#003399';
+    ctx.beginPath();
+    ctx.moveTo(-12, 12);
+    ctx.lineTo(-16, 20);
+    ctx.lineTo(-10, 20);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.moveTo(12, 12);
+    ctx.lineTo(16, 20);
+    ctx.lineTo(10, 20);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 메인 몸체
+    ctx.fillStyle = '#0066ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(-10, 22);
+    ctx.lineTo(-3, 22);
+    ctx.lineTo(-3, 25);
+    ctx.lineTo(3, 25);
+    ctx.lineTo(3, 22);
+    ctx.lineTo(10, 22);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 하이라이트
+    ctx.fillStyle = '#3399ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -3);
+    ctx.lineTo(-6, 22);
+    ctx.lineTo(6, 22);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 콕핏
+    const gradient = ctx.createRadialGradient(0, 7, 0, 0, 7, 5);
+    gradient.addColorStop(0, '#ffff00');
+    gradient.addColorStop(1, '#ff6600');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 7, 5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.shadowBlur = 0;
+}
+
+// 상점용 검은 우주선
+function drawShopBlackShip(ctx) {
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = 'rgba(139, 0, 139, 0.7)';
+    
+    // 큰 날개
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath();
+    ctx.moveTo(-14, 10);
+    ctx.lineTo(-18, 22);
+    ctx.lineTo(-12, 22);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.moveTo(14, 10);
+    ctx.lineTo(18, 22);
+    ctx.lineTo(12, 22);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 메인 몸체
+    ctx.fillStyle = '#333333';
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(-11, 23);
+    ctx.lineTo(-4, 23);
+    ctx.lineTo(-4, 26);
+    ctx.lineTo(4, 26);
+    ctx.lineTo(4, 23);
+    ctx.lineTo(11, 23);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 다크 하이라이트
+    ctx.fillStyle = '#555555';
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(-7, 23);
+    ctx.lineTo(7, 23);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 보라색 엔진
+    ctx.fillStyle = '#8b00ff';
+    ctx.fillRect(-5, 20, 3, 4);
+    ctx.fillRect(2, 20, 3, 4);
+    
+    // 콕핏
+    const gradient = ctx.createRadialGradient(0, 6, 0, 0, 6, 5);
+    gradient.addColorStop(0, '#ff00ff');
+    gradient.addColorStop(1, '#8b008b');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 6, 5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.shadowBlur = 0;
 }
 
 // 우주선 구매
@@ -3283,11 +3762,11 @@ function buyShip(shipType, price) {
     
     // 코인 차감
     coins -= price;
-    localStorage.setItem('spaceGameCoins', coins);
+    // localStorage에 코인 저장 제거 (게임 세션 중에만 유효)
     
-    // 우주선 추가
+    // 우주선 추가 (게임 세션 중에만 유효)
     ownedShips.push(shipType);
-    localStorage.setItem('spaceGameOwnedShips', JSON.stringify(ownedShips));
+    // localStorage에 우주선 저장 제거 (게임 종료 시 초기화됨)
     
     // 자동 선택
     selectShip(shipType);
@@ -3306,7 +3785,7 @@ function selectShip(shipType) {
     }
     
     currentShip = shipType;
-    localStorage.setItem('spaceGameCurrentShip', currentShip);
+    // localStorage에 저장 제거 (게임 세션 중에만 유효)
     
     updateShopUI();
     addTerminalLine && addTerminalLine(`우주선 변경: ${shipType}`, 'terminalSuccess');
@@ -3431,6 +3910,9 @@ function executeCommand(cmd) {
         case 'music':
             toggleMusic();
             break;
+        case 'clear-leaderboard':
+            clearLeaderboard();
+            break;
         default:
             addTerminalLine(`알 수 없는 명령어: ${command}. "help"를 입력하여 명령어 목록을 확인하세요.`, 'terminalError');
     }
@@ -3461,9 +3943,21 @@ function showHelp() {
         'score [amount] - 점수 추가',
         'music - 배경음악 토글',
         'reset - 게임 초기화',
+        'clear-leaderboard - 리더보드 삭제',
         '',
     ];
     commands.forEach(line => addTerminalLine(line, 'terminalInfo'));
+}
+
+// 리더보드 삭제
+function clearLeaderboard() {
+    if (!confirm('⚠️ 리더보드의 모든 기록을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다!')) {
+        addTerminalLine('리더보드 삭제가 취소되었습니다.', 'terminalInfo');
+        return;
+    }
+    
+    localStorage.removeItem('spaceGameLeaderboard');
+    addTerminalLine('✅ 리더보드가 완전히 삭제되었습니다!', 'terminalSuccess');
 }
 
 // 상태 표시
@@ -3515,10 +4009,9 @@ function setSpeed(value) {
 }
 
 // 갓모드 토글
-let godMode = false;
 function toggleGodMode() {
-    godMode = !godMode;
-    if (godMode) {
+    window.godMode = !window.godMode;
+    if (window.godMode) {
         health = 9999;
         updateUI();
         addTerminalLine('갓모드 활성화! 무적 상태입니다.', 'terminalSuccess');
@@ -3586,8 +4079,6 @@ function teleportPlayer(x, y) {
 }
 
 // 무적 모드
-let invincibleMode = false;
-let invincibleTimeout = null;
 function toggleInvincible(duration) {
     const time = duration ? parseInt(duration) : 10;
     if (isNaN(time) || time <= 0) {
@@ -3595,95 +4086,25 @@ function toggleInvincible(duration) {
         return;
     }
     
-    invincibleMode = true;
+    window.invincibleMode = true;
     addTerminalLine(`${time}초간 무적 상태입니다!`, 'terminalSuccess');
     
     if (invincibleTimeout) clearTimeout(invincibleTimeout);
     invincibleTimeout = setTimeout(() => {
-        invincibleMode = false;
+        window.invincibleMode = false;
         addTerminalLine('무적 모드가 종료되었습니다.', 'terminalInfo');
     }, time * 1000);
 }
 
-// 배경음악 토글
+// 배경음악 토글 (비활성화됨)
 function toggleMusic() {
-    if (bgMusic.paused) {
-        bgMusic.play();
-        addTerminalLine('배경음악을 재생합니다.', 'terminalSuccess');
-    } else {
-        bgMusic.pause();
-        addTerminalLine('배경음악을 일시정지합니다.', 'terminalInfo');
-    }
+    addTerminalLine('배경음악이 비활성화되어 있습니다.', 'terminalInfo');
 }
 
-// 갓모드 및 무적 모드 적용
-const originalUpdateEnemies = updateEnemies;
-updateEnemies = function() {
-    enemies.forEach((enemy, index) => {
-        // 적 타입에 따른 이동
-        if (enemy.type === 'straight') {
-            // 직선형: 플레이어를 향해 천천히 이동
-            const dx = player.x - enemy.x;
-            const dy = player.y - enemy.y;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            enemy.x += (dx / distance) * enemy.speed * 0.3;
-            enemy.y += enemy.speed;
-        } else if (enemy.type === 'diagonal') {
-            // 사선형: 대각선으로 이동
-            enemy.x += enemy.horizontalSpeed * enemy.speed * 0.5;
-            enemy.y += enemy.speed;
-            
-            // 화면 가장자리에 닿으면 방향 반전
-            if (enemy.x < 20 || enemy.x > canvas.width - 20) {
-                enemy.horizontalSpeed *= -1;
-            }
-        }
-        
-        // 적 발사 (빈도 0.8배 = 0.02 * 0.8 = 0.016)
-        enemy.shootTimer++;
-        if (enemy.shootTimer > 60 && Math.random() < 0.016) {
-            enemyBullets.push({
-                x: enemy.x,
-                y: enemy.y + enemy.height,
-                width: 4,
-                height: 10,
-                speed: 4,
-                color: '#ff0000'
-            });
-            enemy.shootTimer = 0;
-        }
-        
-        // 화면 밖으로 나간 적 제거
-        if (enemy.y > canvas.height + 50 || enemy.x < -50 || enemy.x > canvas.width + 50) {
-            enemies.splice(index, 1);
-        }
-        
-        // 플레이어와 충돌 체크 (갓모드/무적 모드가 아닐 때만)
-        if (!godMode && !invincibleMode && checkCollision(player, enemy)) {
-            health -= 20;
-            playExplosionSound(); // 폭발 효과음
-            enemies.splice(index, 1);
-            updateUI();
-            if (health <= 0) {
-                gameOver();
-            }
-        }
-    });
-};
-
+// 갓모드 및 무적 모드는 원본 updateEnemies 함수 내부에서 처리됨
 // updateBullets 함수는 원본 함수 사용 (보스 충돌 로직 포함)
 // 적 총알 충돌 체크에 갓모드/무적 모드 조건은 원본 함수 내부에서 처리됨
-
-// 갓모드 시 체력 유지
-const originalUpdateUI = updateUI;
-updateUI = function() {
-    if (godMode && health < 9999) {
-        health = 9999;
-    }
-    document.getElementById('score').textContent = `점수: ${score}`;
-    document.getElementById('health').textContent = `체력: ${health}`;
-};
+// 갓모드 체력 유지는 updateUI() 함수 내부에서 처리됨
 
 // 개발자 모드 활성화 상태
 let devModeEnabled = false;
@@ -3759,19 +4180,25 @@ function typeText(element, text, speed = 50) {
 
 // 인트로 스토리 표시
 function showStoryIntro() {
+    console.log('[showStoryIntro] 호출됨');
     const storyIntro = document.getElementById('storyIntro');
+    if (!storyIntro) {
+        console.error('[showStoryIntro] storyIntro 요소를 찾을 수 없음!');
+        return;
+    }
     storyIntro.classList.remove('hidden');
+    console.log('[showStoryIntro] 스토리 화면 표시됨');
     
     const stories = [
-        "서기 2157년 12월 20일, 지구 궤도 상공.",
-        "외계 함대가 성운 제7구역을 침범했다. 대형 전함 3척과 수십 척의 호위함. 지구 방위군은 이미 전력의 70%를 잃었다.",
-        "마지막 희망은 '네뷸라 프로젝트'뿐이었다. 네뷸라(Nebula)란 성운을 뜻하며, 우주의 신비로운 힘을 담은 전투기를 의미한다.",
-        "당신은 인류 최강의 전투기 '네뷸라 스트라이커'의 파일럿으로 선발되었다.",
-        "이 전투기는 외계 기술을 역설계하여 만든 최첨단 무기 시스템을 탑재하고 있다.",
-        "성공 확률 12%, 생존 확률 8%. 하지만 이것이 인류의 마지막 기회다.",
-        "당신의 임무는 명확하다. 적 함대를 격파하고 지구를 구하는 것.",
-        "70억 인류의 미래가 당신의 손에 달려 있다.",
-        "출격 준비가 완료되었다. 행운을 빈다, 파일럿."
+        "[조종석 녹음 - 서기 2157년 12월 20일 06:42, 지구 궤도 상공]",
+        "네뷸라 스트라이커 시동 완료... 계기판의 붉은 경고등이 눈을 찌른다. 성운 제7구역에서 외계 함대가 지구로 접근 중이다.",
+        "통신: \"조종사, 상황은 최악입니다. 아군 전력 70% 손실. 대형 전함 3척, 호위함 다수 확인. 당신이 우리의 마지막 희망입니다.\"",
+        "내 손에 쥐어진 것은 '네뷸라 스트라이커'. 외계 기술을 역설계한 최첨단 전투기... 이론상으론 완벽하지만, 실전은 처음이다.",
+        "생존 확률 8%. 성공 확률 12%. 냉정한 수치가 HUD에 표시된다. 하지만 망설일 시간은 없다.",
+        "콕핏 유리 너머로 보이는 지구... 저 푸른 행성에 70억의 생명이 숨 쉬고 있다.",
+        "제어봉을 움켜쥔다. 손에 땀이 밴다. 심장이 두근거린다. 하지만 나는 준비되었다.",
+        "통신: \"출격 경로 클리어. 발진 허가합니다. 행운을 빕니다, 조종사.\"",
+        "부스터 점화. 중력이 몸을 짓누른다. 어둠 속으로, 전장 속으로 날아간다. 나는 인류의 방패다."
     ];
     
     // 모든 라인 초기화
@@ -3814,17 +4241,17 @@ function showStoryOutro() {
     const storyOutro = document.getElementById('storyOutro');
     storyOutro.classList.remove('hidden');
     
-    const playerName = localStorage.getItem('lastPlayerName') || '파일럿';
+    const playerName = localStorage.getItem('lastPlayerName') || '익명의 조종사';
     const stories = [
-        "서기 2157년 12월 25일, 성운 제7구역.",
-        "최종 보스함 네뷸라 임페리얼이 격파되었다. 거대한 핵 반응로가 폭발하며 적 함대의 심장이 사라졌다.",
-        "대형 전함 3척 전멸. 호위함 전멸. 성운 제7구역이 완전히 장악되었다.",
-        "지구 방위 시스템이 재가동되고, 민간인 대피소의 봉쇄가 해제되었다. 인류가 승리를 선언했다.",
-        `${playerName} 파일럿, 당신의 용맹함이 70억 인류를 구했다.`,
-        "당신은 오늘부터 지구의 영웅이다. 역사에 길이 남을 이름이 되었다.",
-        "전투기 네뷸라 스트라이커는 박물관에 영구 보존될 것이다. 성운의 수호자로서 당신의 이야기는 영원히 기억될 것이다.",
-        "임무 완료. 귀환을 허가한다. 환영 퍼레이드가 준비되어 있다.",
-        `정말 수고했다, ${playerName} 파일럿. 당신은 진정한 영웅이다.`
+        "[조종석 녹음 - 서기 2157년 12월 25일 14:28, 성운 제7구역]",
+        "최종 표적 '네뷸라 임페리얼' 격파 확인... 그녀석의 핵 반응로가 폭발하며 우주가 붉게 타오르는 것이 보인다. 끝났다.",
+        "레이더에 적 반응 제로. 대형 전함 3척 전멸. 호위함 전멸. 성운 제7구역이 조용해졌다... 아니, 우리가 이겼다.",
+        "통신: \"지구 방위 시스템 재가동. 민간인 대피소 봉쇄 해제. 조종사, 당신이 70억 인류를 구했습니다!\"",
+        `손이 떨린다. 헬멧이 무겁다. 하지만 가슴 한쪽이 뜨겁다. ${playerName}, 오늘부터 나는 영웅이라 불릴 것이다.`,
+        "콕핏 유리에 비친 지구가 눈에 들어온다. 저 푸른 행성이 여전히 그곳에 있다. 아름답고, 살아있다.",
+        "통신: \"'네뷸라 스트라이커'는 박물관에 영구 보존됩니다. 당신의 이야기는 영원히 기억될 것입니다.\"",
+        "통신: \"임무 완료. 귀환 허가합니다. 지구가 당신을 기다리고 있습니다, 영웅.\"",
+        `돌아가는 길, 헬멧을 벗는다. 이제는 조종사 ${playerName}이 아닌, 그냥 한 명의 사람으로 돌아간다. 하지만 오늘은, 영원히 기억될 것이다.`
     ];
     
     // 모든 라인 초기화
@@ -3959,7 +4386,8 @@ function animateNumber(element, start, end, duration) {
 
 // ========== 리더보드 시스템 ==========
 
-function saveToLeaderboard() {
+// 사용자 이름 저장 (리더보드 등록 + localStorage 저장)
+function savePlayerName() {
     const nameInput = document.getElementById('playerNameInput');
     const playerName = nameInput.value.trim();
     
@@ -3967,6 +4395,9 @@ function saveToLeaderboard() {
         alert('이름을 입력해주세요!');
         return;
     }
+    
+    // localStorage에 플레이어 이름 저장 (영웅 훈장용)
+    localStorage.setItem('lastPlayerName', playerName);
     
     // 플레이 시간 계산 (초 단위)
     const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
@@ -4005,8 +4436,14 @@ function saveToLeaderboard() {
     // localStorage에 저장
     localStorage.setItem('spaceGameLeaderboard', JSON.stringify(leaderboard));
     
-    alert(`✅ "${playerName}" 님의 기록이 저장되었습니다!`);
-    nameInput.value = '';
+    alert(`✅ "${playerName}" 님의 이름이 저장되고 리더보드에 등록되었습니다!\n이제 영웅 훈장을 다운로드하면 저장된 이름이 표시됩니다.`);
+    
+    // 입력 필드는 비우지 않음 (영웅 훈장 다운로드를 위해 유지)
+}
+
+// 기존 함수 유지 (호환성)
+function saveToLeaderboard() {
+    savePlayerName();
 }
 
 function showLeaderboard() {

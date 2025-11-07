@@ -45,17 +45,17 @@
                 <p>💰 200점마다 5코인을 획득해요!</p>
             </div>
             <div class="difficulty">
-                <h3>🎯 난이도 선택</h3>
+                <h3>난이도 선택</h3>
                 <div class="difficulty-buttons">
-                    <button class="difficulty-btn hard" onclick="startGame('hard')">
+                    <button class="difficulty-btn hard" data-difficulty="hard">
                         <span class="diff-label">상</span>
                         <span class="diff-desc">적 125%</span>
                     </button>
-                    <button class="difficulty-btn normal" onclick="startGame('normal')">
+                    <button class="difficulty-btn normal" data-difficulty="normal">
                         <span class="diff-label">중</span>
                         <span class="diff-desc">적 80%</span>
                     </button>
-                    <button class="difficulty-btn easy" onclick="startGame('easy')">
+                    <button class="difficulty-btn easy" data-difficulty="easy">
                         <span class="diff-label">하</span>
                         <span class="diff-desc">적 60%</span>
                     </button>
@@ -236,7 +236,7 @@
                     <div class="name-input-section">
                         <label for="playerNameInput">이름을 입력하세요:</label>
                         <input type="text" id="playerNameInput" maxlength="15" placeholder="영웅의 이름" />
-                        <button onclick="saveToLeaderboard()" class="save-btn">📝 리더보드 저장</button>
+                        <button onclick="savePlayerName()" class="save-btn">💾 사용자 이름 저장</button>
                     </div>
                     <div class="modal-buttons">
                         <button onclick="downloadHeroBadge()" class="modal-btn badge-btn">🎖️ 영웅 훈장<br>다운로드</button>
@@ -270,21 +270,21 @@
                 </div>
                 <div class="ship-grid">
                     <div class="ship-card owned" data-ship="red">
-                        <div class="ship-preview red-ship"></div>
+                        <canvas class="ship-preview-canvas" id="shipPreviewRed" width="200" height="250"></canvas>
                         <h3>레드 파이터</h3>
                         <p class="ship-desc">기본 우주선</p>
                         <div class="ship-status owned-badge">보유 중</div>
                         <button class="select-btn" onclick="selectShip('red')">선택</button>
                     </div>
                     <div class="ship-card" data-ship="blue">
-                        <div class="ship-preview blue-ship"></div>
+                        <canvas class="ship-preview-canvas" id="shipPreviewBlue" width="200" height="250"></canvas>
                         <h3>블루 크루저</h3>
                         <p class="ship-desc">고급 우주선</p>
                         <div class="ship-price">💰 20 코인</div>
                         <button class="buy-btn" onclick="buyShip('blue', 20)">구매</button>
                     </div>
                     <div class="ship-card" data-ship="black">
-                        <div class="ship-preview black-ship"></div>
+                        <canvas class="ship-preview-canvas" id="shipPreviewBlack" width="200" height="250"></canvas>
                         <h3>다크 디스트로이어</h3>
                         <p class="ship-desc">최고급 함선</p>
                         <div class="ship-price">💰 50 코인</div>
@@ -325,6 +325,18 @@
     </footer>
     
     <script src="game.js"></script>
+    <script>
+        // 긴급 디버그 스크립트
+        console.log('🔍 HTML 로드 완료');
+        console.log('📦 initGame 함수 존재?', typeof initGame);
+        console.log('📦 startGame 함수 존재?', typeof startGame);
+        
+        // game.js가 로드되지 않은 경우 에러 표시
+        if (typeof initGame === 'undefined') {
+            console.error('❌ game.js 파일이 로드되지 않았습니다!');
+            alert('게임 파일 로드 실패! 개발자 도구(F12)의 Console 탭을 확인하세요.');
+        }
+    </script>
 </body>
 </html>
 
