@@ -46,10 +46,16 @@ let bombCooldownTime = 1000; // 1초 쿨다운
 let currentStage = 1;
 let maxStage = 3;
 let stageStartScore = 0; // 현재 스테이지 시작 시 점수
+let stageStartTime = 0; // 스테이지 시작 시간
 let stageTransitioning = false;
+
+// 적 생성 시간 기반 시스템
+let lastEnemySpawn = 0;
+let enemySpawnInterval = 800; // 기본 800ms마다 적 생성
 
 // 일시정지 시스템
 let gamePaused = false;
+let pauseCountdown = 3; // 일시정지 후 재시작 카운트다운
 
 // 코인 및 상점 시스템
 let coins = parseInt(localStorage.getItem('spaceGameCoins')) || 0;
@@ -1285,14 +1291,12 @@ function drawExplosions() {
 function shoot() {
     playShootSound(); // 발사 효과음
     
-    const effectiveLevel = ((weaponLevel - 1) % 5) + 1; // 5단계마다 리셋
-    
     // 디버깅: 보스가 있을 때 총알 발사 로그
     if (currentBoss && playerBullets.length < 5) {
-        console.log(`🔫 총알 발사! 무기 레벨: ${effectiveLevel}, 플레이어 위치: (${player.x}, ${player.y})`);
+        console.log(`🔫 총알 발사! 무기 레벨: ${weaponLevel}, 플레이어 위치: (${player.x}, ${player.y})`);
     }
     
-    if (effectiveLevel === 1) {
+    if (weaponLevel === 1) {
         // 레벨 1: 단일 발사
         playerBullets.push({
             x: player.x,
@@ -1304,7 +1308,7 @@ function shoot() {
             damage: 1,
             type: 'normal'
         });
-    } else if (effectiveLevel === 2) {
+    } else if (weaponLevel === 2) {
         // 레벨 2: 2연발
         playerBullets.push({
             x: player.x - 8,
@@ -1326,7 +1330,7 @@ function shoot() {
             damage: 1,
             type: 'normal'
         });
-    } else if (effectiveLevel === 3) {
+    } else if (weaponLevel === 3) {
         // 레벨 3: 3연발
         playerBullets.push({
             x: player.x - 12,
@@ -1358,7 +1362,7 @@ function shoot() {
             damage: 2,
             type: 'normal'
         });
-    } else if (effectiveLevel === 4) {
+    } else if (weaponLevel === 4) {
         // 레벨 4: 폭발 불꽃 발사
         playerBullets.push({
             x: player.x,
@@ -1371,8 +1375,10 @@ function shoot() {
             type: 'explosive',
             explosionRadius: 60
         });
-    } else if (effectiveLevel === 5) {
-        // 레벨 5: 강화된 폭발 불꽃 (위성 추가 전 최고 레벨)
+    } else if (weaponLevel >= 5) {
+        // 레벨 5+: 강화된 폭발 불꽃 (위성과 함께 지속 사용)
+        const baseDamage = 4;
+        const bonusDamage = Math.floor((weaponLevel - 5) / 2); // 2레벨마다 추가 데미지 +1
         playerBullets.push({
             x: player.x,
             y: player.y,
@@ -1380,9 +1386,9 @@ function shoot() {
             height: 18,
             speed: 7,
             color: '#ff0000',
-            damage: 4,
+            damage: baseDamage + bonusDamage,
             type: 'explosive',
-            explosionRadius: 70
+            explosionRadius: 70 + (bonusDamage * 5) // 보너스 데미지당 폭발 범위 +5
         });
     }
 }
@@ -1508,14 +1514,16 @@ function updatePowerUps() {
             weaponLevel++;
             playItemSound();
             
-            // 5의 배수일 때 위성 추가
-            if (weaponLevel % 5 === 0) {
+            // 5레벨 달성 시 첫 위성 추가, 이후 3레벨마다 위성 추가
+            if (weaponLevel === 5) {
                 createSatellite();
-                addTerminalLine && addTerminalLine(`위성 추가! 총 ${satellites.length}개`, 'terminalSuccess');
+                addTerminalLine && addTerminalLine(`🛰️ 첫 위성 추가! 총 ${satellites.length}개`, 'terminalSuccess');
+            } else if (weaponLevel > 5 && (weaponLevel - 5) % 3 === 0) {
+                createSatellite();
+                addTerminalLine && addTerminalLine(`🛰️ 위성 추가! 총 ${satellites.length}개`, 'terminalSuccess');
             }
             
-            const effectiveLevel = ((weaponLevel - 1) % 5) + 1;
-            addTerminalLine && addTerminalLine(`무기 레벨: ${weaponLevel} (${effectiveLevel}단계)`, 'terminalSuccess');
+            addTerminalLine && addTerminalLine(`⚡ 무기 레벨 ${weaponLevel} 달성!`, 'terminalSuccess');
             powerUps.splice(index, 1);
         }
     });
@@ -1562,15 +1570,38 @@ function setDifficulty(level) {
     difficulty = level;
     switch(level) {
         case 'easy':
-            enemySpawnRate = 0.02 * 0.6; // 60%
+            enemySpawnRate = 0.02 * 0.6; // 60% (호환성 유지)
+            enemySpawnInterval = 1200; // 1.2초마다
             break;
         case 'normal':
             enemySpawnRate = 0.02 * 0.8; // 80%
+            enemySpawnInterval = 800; // 0.8초마다
             break;
         case 'hard':
             enemySpawnRate = 0.02 * 1.25; // 125%
+            enemySpawnInterval = 500; // 0.5초마다
             break;
     }
+}
+
+// 스테이지별 난이도 증가
+function applyStageDifficulty() {
+    // 현재 스테이지에 따라 적 생성 속도 증가
+    const stageMultiplier = 1 + (currentStage - 1) * 0.15; // 스테이지마다 15% 증가
+    
+    switch(difficulty) {
+        case 'easy':
+            enemySpawnInterval = Math.max(600, 1200 / stageMultiplier); // 최소 600ms
+            break;
+        case 'normal':
+            enemySpawnInterval = Math.max(400, 800 / stageMultiplier); // 최소 400ms
+            break;
+        case 'hard':
+            enemySpawnInterval = Math.max(300, 500 / stageMultiplier); // 최소 300ms
+            break;
+    }
+    
+    addTerminalLine && addTerminalLine(`⚡ 스테이지 ${currentStage}: 적 출현 속도 증가!`, 'terminalWarning');
 }
 
 // ========== 보스 시스템 ==========
@@ -1580,11 +1611,11 @@ function spawnBoss(level) {
     normalEnemiesDisabled = true;
     bossActive = true;
     
-    const bossTypes = {
-        0: { // 스테이지 1 - "경비대장"
+    const bossData = [
+        {
             name: '경비대장',
-            health: 150,
-            maxHealth: 150,
+            health: 600,
+            maxHealth: 600,
             width: 120,
             height: 120,
             color: '#00ff88',
@@ -1594,10 +1625,10 @@ function spawnBoss(level) {
             movePattern: 'horizontal',
             stage: 1
         },
-        1: { // 스테이지 2 - "중간대장"
-            name: '중간대장',
-            health: 300,
-            maxHealth: 300,
+        {
+            name: '중간보스',
+            health: 1000,
+            maxHealth: 1000,
             width: 130,
             height: 130,
             color: '#ff6600',
@@ -1607,10 +1638,10 @@ function spawnBoss(level) {
             movePattern: 'figure8',
             stage: 2
         },
-        2: { // 스테이지 3 - "최종대왕"
-            name: '최종대왕',
-            health: 600,
-            maxHealth: 600,
+        {
+            name: '최종보스',
+            health: 1600,
+            maxHealth: 1600,
             width: 150,
             height: 150,
             color: '#ff00ff',
@@ -1621,9 +1652,9 @@ function spawnBoss(level) {
             stage: 3,
             isFinalBoss: true
         },
-        3: { // 1600점 - "차원의 지배자"
+        {
             name: '차원의 지배자',
-            health: 1200,
+            health: 2400,
             maxHealth: 1200,
             width: 140,
             height: 140,
@@ -1633,9 +1664,9 @@ function spawnBoss(level) {
             attackCooldown: 500,
             movePattern: 'teleport'
         },
-        4: { // 2500점 - "심연의 왕"
+        {
             name: '심연의 왕',
-            health: 1800,
+            health: 3600,
             maxHealth: 1800,
             width: 160,
             height: 160,
@@ -1645,9 +1676,9 @@ function spawnBoss(level) {
             attackCooldown: 400,
             movePattern: 'erratic'
         },
-        5: { // 3500점 - "파멸의 신"
+        {
             name: '파멸의 신',
-            health: 2500,
+            health: 5000,
             maxHealth: 2500,
             width: 180,
             height: 180,
@@ -1658,13 +1689,11 @@ function spawnBoss(level) {
             attackCooldown: 300,
             movePattern: 'omnipotent'
         }
-    };
-    
-    const bossData = bossTypes[level];
+    ];
     
     currentBoss = {
-        ...bossData,
-        x: canvas.width / 2 - bossData.width / 2,
+        ...bossData[level],
+        x: canvas.width / 2 - bossData[level].width / 2,
         y: 50,
         vx: 0,
         vy: 0,
@@ -1676,15 +1705,15 @@ function spawnBoss(level) {
         enraged: false
     };
     
-    console.log(`🚨 보스 생성! ${bossData.name} - 위치: (${currentBoss.x}, ${currentBoss.y}), 크기: ${currentBoss.width}x${currentBoss.height}, 체력: ${currentBoss.health}`);
+    console.log(`🚨 보스 생성! ${bossData[level].name} - 위치: (${currentBoss.x}, ${currentBoss.y}), 크기: ${currentBoss.width}x${currentBoss.height}, 체력: ${currentBoss.health}`);
     console.log(`📊 보스 충돌 박스: 중심(${currentBoss.x + currentBoss.width/2}, ${currentBoss.y + currentBoss.height/2}), 반지름: ${currentBoss.width/2}`);
-    addTerminalLine && addTerminalLine(`⚠️ 보스 출현: ${bossData.name}! ⚠️`, 'terminalError');
+    addTerminalLine && addTerminalLine(`⚠️ 보스 출현: ${bossData[level].name}! ⚠️`, 'terminalError');
     
     // 보스 상태 UI 표시
-    showBossStatus(bossData.name, bossData.stage);
+    showBossStatus(bossData[level].name, bossData[level].stage);
 }
 
-// 보스 등장 체크 (스테이지 기반)
+// 보스 등장 체크 (점수 + 시간 조건)
 function checkBossSpawn() {
     if (bossActive) return;
     
@@ -1693,8 +1722,10 @@ function checkBossSpawn() {
     
     // 스테이지 시작 후 일정 점수 이상 획득 시 보스 등장
     const scoreInStage = score - stageStartScore;
+    const timeInStage = (Date.now() - stageStartTime) / 1000; // 초 단위
     
-    if (scoreInStage >= bossSpawnScorePerStage) {
+    // 점수 조건 충족 + 30초 경과 시 보스 등장
+    if (scoreInStage >= bossSpawnScorePerStage && timeInStage >= 30) {
         spawnBoss(currentStage - 1); // 0-indexed이므로 -1
         defeatedBosses.push(currentStage); // 보스 스폰 시 기록하여 중복 방지
     }
@@ -2006,6 +2037,9 @@ function updateBoss() {
     updateBossMovement(currentBoss);
     bossAttack(currentBoss);
     
+    // 보스 상태 메시지 동적 업데이트
+    updateBossStatusMessage();
+    
     // 플레이어와 충돌 체크
     if (checkCollision(player, currentBoss)) {
         if (onPlayerDamage(20)) {
@@ -2132,10 +2166,17 @@ function drawBossHealthBar() {
     );
 }
 
-// 적 생성
+// 적 생성 (시간 기반)
 function spawnEnemy() {
     if (normalEnemiesDisabled) return; // 보스전 중에는 일반 적 생성 안함
-    if (Math.random() < enemySpawnRate && gameActive) {
+    if (!gameActive) return;
+    
+    const currentTime = Date.now();
+    
+    // 시간 기반 스폰 (약간의 랜덤성 포함)
+    const randomVariation = (Math.random() - 0.5) * 200; // ±100ms 변동
+    if (currentTime - lastEnemySpawn >= enemySpawnInterval + randomVariation) {
+        lastEnemySpawn = currentTime;
         const enemyType = Math.random() < 0.5 ? 'straight' : 'diagonal';
         
         const enemy = {
@@ -2284,9 +2325,13 @@ function updateBullets() {
                 
                 // 스테이지 시작 점수 리셋 (새 스테이지에서 다시 점수 축적)
                 stageStartScore = score;
+                stageStartTime = Date.now(); // 새 스테이지 시작 시간 기록
                 
                 // 폭탄 3개로 리셋
                 bombs = 3;
+                
+                // 스테이지별 난이도 증가 적용
+                applyStageDifficulty();
                 
                 // UI 즉시 업데이트
                 const stageNumberElement = document.querySelector('#stageNumber');
@@ -2474,12 +2519,6 @@ function updateUI() {
     const coinsValue = document.querySelector('#coins .stat-value');
     const stageNumber = document.querySelector('#stageNumber');
     
-    if (scoreValue) scoreValue.textContent = score;
-    if (healthValue) healthValue.textContent = health;
-    if (bombsValue) bombsValue.textContent = bombs;
-    if (coinsValue) coinsValue.textContent = coins;
-    if (stageNumber) stageNumber.textContent = currentStage;
-    
     // 200점마다 5코인 지급 (수정된 로직)
     const currentTier = Math.floor(score / 200);
     const previousTier = Math.floor(lastCoinScore / 200);
@@ -2487,11 +2526,25 @@ function updateUI() {
     if (currentTier > previousTier) {
         const earnedCoins = (currentTier - previousTier) * 5;
         coins += earnedCoins;
-        localStorage.setItem('spaceGameCoins', coins);
+        localStorage.setItem('spaceGameCoins', coins.toString());
+        console.log(`💰 [코인 획득] 점수: ${score}, lastCoinScore: ${lastCoinScore}, currentTier: ${currentTier}, previousTier: ${previousTier}, 코인 +${earnedCoins}, 총 코인: ${coins}`);
         addTerminalLine && addTerminalLine(`💰 +${earnedCoins} 코인 획득! (총 ${coins}코인)`, 'terminalSuccess');
     }
     
     lastCoinScore = score;
+    
+    // UI 실시간 업데이트 (코인 증가 후 반영)
+    if (scoreValue) scoreValue.textContent = score;
+    if (healthValue) healthValue.textContent = health;
+    if (bombsValue) bombsValue.textContent = bombs;
+    if (coinsValue) {
+        coinsValue.textContent = coins;
+        // 디버깅: 코인 UI 업데이트 확인
+        if (score > 0 && score % 200 < 10) { // 200점 근처에서만 로그
+            console.log(`🔄 [UI 업데이트] 코인 UI 반영: ${coins}`);
+        }
+    }
+    if (stageNumber) stageNumber.textContent = currentStage;
 }
 
 // 게임 오버
@@ -2499,13 +2552,18 @@ function gameOver() {
     gameActive = false;
     stopBackgroundMusic();
     
-    // 게임 오버 시 코인 초기화
-    coins = 0;
-    localStorage.setItem('spaceGameCoins', '0');
-    currentShip = 'red';
-    ownedShips = ['red'];
-    localStorage.setItem('spaceGameCurrentShip', 'red');
-    localStorage.setItem('spaceGameOwnedShips', JSON.stringify(['red']));
+    // 게임 컨트롤 버튼 숨김
+    const gameControls = document.querySelector('.game-controls');
+    if (gameControls) {
+        gameControls.classList.remove('active');
+    }
+    
+    // 보스 상태 UI 숨김
+    hideBossStatus();
+    
+    // 게임 오버 시 코인은 유지 (누적 시스템)
+    // 상점에서 사용한 코인은 localStorage에 저장됨
+    console.log(`[gameOver] 현재 코인: ${coins} (유지)`);
     
     // 게임 오버 화면 표시
     document.getElementById('gameOver').classList.remove('hidden');
@@ -2530,8 +2588,20 @@ function actuallyStartGame() {
     gameActive = true;
     gameStarted = true;
     gameStartTime = Date.now();
+    stageStartTime = Date.now(); // 스테이지 시작 시간 초기화
     lastPowerUpSpawn = Date.now();
     lastHealthItemSpawn = Date.now();
+    lastEnemySpawn = Date.now(); // 적 생성 타이머 초기화
+    
+    // 코인 시스템 초기화 (중요!)
+    lastCoinScore = 0;
+    console.log(`[actuallyStartGame] 게임 시작 - 현재 코인: ${coins}, lastCoinScore 초기화`);
+    
+    // 게임 컨트롤 버튼 표시
+    const gameControls = document.querySelector('.game-controls');
+    if (gameControls) {
+        gameControls.classList.add('active');
+    }
     
     // 오디오 초기화 및 배경음악 시작
     initAudio();
@@ -2541,6 +2611,15 @@ function actuallyStartGame() {
 // 승리 화면 표시
 function showVictoryScreen() {
     gameActive = false;
+    
+    // 게임 컨트롤 버튼 숨김
+    const gameControls = document.querySelector('.game-controls');
+    if (gameControls) {
+        gameControls.classList.remove('active');
+    }
+    
+    // 보스 상태 UI 숨김
+    hideBossStatus();
     
     // 배경음악 정지
     stopBackgroundMusic();
@@ -2560,6 +2639,12 @@ function goToHome() {
     // 게임 정지
     gameActive = false;
     gameStarted = false;
+    
+    // 게임 컨트롤 버튼 숨김
+    const gameControls = document.querySelector('.game-controls');
+    if (gameControls) {
+        gameControls.classList.remove('active');
+    }
     
     // 배경음악 정지
     stopBackgroundMusic();
@@ -2588,23 +2673,24 @@ function goToHome() {
     boosterActive = false;
     boosterGauge = 100;
     
-    // 코인 및 상점 초기화
-    coins = 0;
-    localStorage.setItem('spaceGameCoins', '0');
-    currentShip = 'red';
-    ownedShips = ['red'];
-    localStorage.setItem('spaceGameCurrentShip', 'red');
-    localStorage.setItem('spaceGameOwnedShips', JSON.stringify(['red']));
-    
-    // UI에 즉시 반영
-    const coinsValue = document.querySelector('#coins .stat-value');
-    if (coinsValue) coinsValue.textContent = '0';
+    // 홈으로 돌아갈 때도 코인 유지
+    console.log(`[goToHome] 현재 코인: ${coins} (유지)`);
     
     // 스테이지 및 폭탄 초기화
     currentStage = 1;
     stageStartScore = 0;
+    stageStartTime = 0; // 스테이지 시작 시간 초기화
     defeatedBosses = [];
     bombs = 3;
+    
+    // 보스 상태 UI 숨김
+    hideBossStatus();
+    
+    // 스테이지 표시 UI 업데이트
+    const stageNumberElement = document.querySelector('#stageNumber');
+    if (stageNumberElement) {
+        stageNumberElement.textContent = '1';
+    }
     
     // 일시정지 상태 해제
     gamePaused = false;
@@ -2626,6 +2712,13 @@ function goToHome() {
     
     // UI 업데이트
     updateUI();
+    
+    // 코인 UI 명시적 업데이트
+    const coinsValueElement = document.querySelector('#coins .stat-value');
+    if (coinsValueElement) {
+        coinsValueElement.textContent = coins;
+        console.log(`[goToHome UI 업데이트] 코인 UI: ${coins}`);
+    }
     
     // 시작 화면 표시
     document.getElementById('startScreen').classList.remove('hidden');
@@ -2702,20 +2795,35 @@ function restartGame() {
     boosterGauge = 100;
     lastPowerUpSpawn = Date.now();
     lastHealthItemSpawn = Date.now();
+    lastEnemySpawn = Date.now(); // 적 생성 타이머 초기화
     
     // 스테이지 및 폭탄 초기화
     currentStage = 1;
     stageStartScore = 0;
+    stageStartTime = Date.now(); // 스테이지 시작 시간 초기화
     defeatedBosses = [];
     bombs = 3;
     
-    // 코인 및 상점 초기화
-    coins = 0;
-    localStorage.setItem('spaceGameCoins', '0');
-    currentShip = 'red';
-    ownedShips = ['red'];
-    localStorage.setItem('spaceGameCurrentShip', 'red');
-    localStorage.setItem('spaceGameOwnedShips', JSON.stringify(['red']));
+    // 보스 상태 UI 숨김
+    hideBossStatus();
+    
+    // 스테이지 표시 UI 업데이트
+    const stageNumberElement = document.querySelector('#stageNumber');
+    if (stageNumberElement) {
+        stageNumberElement.textContent = '1';
+    }
+    
+    // 재시작 시에도 코인 유지 (누적 시스템)
+    console.log(`[restartGame] 현재 코인: ${coins} (유지)`);
+    
+    // 게임 컨트롤 버튼 표시 (재시작이므로)
+    const gameControls = document.querySelector('.game-controls');
+    if (gameControls) {
+        gameControls.classList.add('active');
+    }
+    
+    // 난이도를 기본값으로 재설정
+    setDifficulty(difficulty);
     
     document.getElementById('gameOver').classList.add('hidden');
     document.getElementById('pauseOverlay').classList.add('hidden');
@@ -2774,7 +2882,6 @@ function drawBoosterGauge() {
 
 // 무기 레벨 표시
 function drawWeaponLevel() {
-    const effectiveLevel = ((weaponLevel - 1) % 5) + 1;
     const satelliteCount = satellites.length;
     
     ctx.fillStyle = '#ffffff';
@@ -2782,7 +2889,7 @@ function drawWeaponLevel() {
     ctx.textAlign = 'right';
     ctx.shadowBlur = 6;
     ctx.shadowColor = '#00d4ff';
-    ctx.fillText(`무기 Lv.${weaponLevel} (${effectiveLevel}단계)`, canvas.width - 80, canvas.height - 30);
+    ctx.fillText(`무기 Lv.${weaponLevel}`, canvas.width - 80, canvas.height - 30);
     
     // 위성 표시
     if (satelliteCount > 0) {
@@ -2790,7 +2897,7 @@ function drawWeaponLevel() {
         ctx.font = 'bold 13px Pretendard, sans-serif';
         ctx.shadowBlur = 6;
         ctx.shadowColor = '#00ff88';
-        ctx.fillText(`위성 ×${satelliteCount}`, canvas.width - 80, canvas.height - 10);
+        ctx.fillText(`🛰️ 위성 ×${satelliteCount}`, canvas.width - 80, canvas.height - 10);
         ctx.shadowBlur = 0;
     }
 }
@@ -2901,6 +3008,36 @@ function togglePause() {
     }
 }
 
+// 일시정지에서 재시작 (카운트다운 포함)
+function resumeFromPause() {
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    pauseOverlay.style.display = 'none';
+    
+    // 카운트다운 시작
+    const countdownOverlay = document.getElementById('countdownOverlay');
+    const countdownNumber = document.getElementById('countdownNumber');
+    
+    countdownOverlay.classList.remove('hidden');
+    
+    let count = 3;
+    countdownNumber.textContent = count;
+    
+    const countInterval = setInterval(() => {
+        count--;
+        if (count > 0) {
+            countdownNumber.textContent = count;
+            countdownNumber.style.animation = 'none';
+            setTimeout(() => {
+                countdownNumber.style.animation = 'countdownPulse 1s ease-in-out';
+            }, 10);
+        } else {
+            clearInterval(countInterval);
+            countdownOverlay.classList.add('hidden');
+            gamePaused = false;
+        }
+    }, 1000);
+}
+
 // 보스 미사일 발사
 function bossShoot(boss) {
     const bulletSpeed = 4;
@@ -3000,7 +3137,8 @@ function gameLoop() {
         updateBullets();
         drawBullets();
         
-        // UI 그리기
+        // UI 업데이트 및 그리기
+        updateUI(); // 코인 등 실시간 업데이트
         drawBoosterGauge();
         drawWeaponLevel();
     }
@@ -3023,13 +3161,9 @@ function gameLoop() {
 
 // 게임 초기화
 function initGame() {
-    // 페이지 로드 시 코인 강제 초기화
-    coins = 0;
-    localStorage.setItem('spaceGameCoins', '0');
-    currentShip = 'red';
-    ownedShips = ['red'];
-    localStorage.setItem('spaceGameCurrentShip', 'red');
-    localStorage.setItem('spaceGameOwnedShips', JSON.stringify(['red']));
+    // 페이지 로드 시 localStorage에서 코인 로드 (강제 초기화 제거)
+    // coins는 이미 라인 61에서 localStorage에서 로드됨
+    console.log(`[initGame] 초기 코인: ${coins}`);
     
     createStars();
     createPlanets();
@@ -3586,14 +3720,31 @@ document.addEventListener('keydown', (e) => {
 
 // ========== 스토리텔링 시스템 ==========
 
-// 타이핑 효과
+// 타이핑 효과 (랜덤 문자 효과 포함)
 function typeText(element, text, speed = 50) {
     return new Promise((resolve) => {
         element.style.opacity = '1';
         let i = 0;
+        const randomChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()';
+        
         const interval = setInterval(() => {
             if (i < text.length) {
-                element.textContent += text.charAt(i);
+                // 랜덤 문자 효과: 실제 문자를 표시하기 전에 랜덤 문자 2-3개 표시
+                if (Math.random() < 0.3 && i > 0) {
+                    const randomCount = Math.floor(Math.random() * 2) + 1;
+                    let tempText = element.textContent.substring(0, i);
+                    for (let j = 0; j < randomCount; j++) {
+                        tempText += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+                    }
+                    element.textContent = tempText;
+                    
+                    // 잠시 후 원래 텍스트로
+                    setTimeout(() => {
+                        element.textContent = text.substring(0, i + 1);
+                    }, speed * 0.3);
+                } else {
+                    element.textContent = text.substring(0, i + 1);
+                }
                 i++;
             } else {
                 clearInterval(interval);
@@ -3612,15 +3763,15 @@ function showStoryIntro() {
     storyIntro.classList.remove('hidden');
     
     const stories = [
-        "⏱ TIME: 2157.12.20 08:00 | LOCATION: EARTH ORBIT",
-        ">>> [긴급 전문] 외계 함대 성운 제7구역 침입 감지. 위협 수준: CRITICAL",
-        ">>> 적 전력: 대형 전함 3척, 호위함 다수. 지구 방위군 전력 70% 손실.",
-        ">>> 최후의 희망 '네뷸라 프로젝트' 가동. 최정예 파일럿 긴급 소집.",
+        "서기 2157년 12월 20일, 지구 궤도 상공.",
+        "외계 함대가 성운 제7구역을 침범했다. 대형 전함 3척과 수십 척의 호위함. 지구 방위군은 이미 전력의 70%를 잃었다.",
+        "마지막 희망은 '네뷸라 프로젝트'뿐이었다. 네뷸라(Nebula)란 성운을 뜻하며, 우주의 신비로운 힘을 담은 전투기를 의미한다.",
         "당신은 인류 최강의 전투기 '네뷸라 스트라이커'의 파일럿으로 선발되었다.",
-        "이 전투기는 외계 기술을 역설계한 최첨단 무기 시스템을 탑재하고 있다.",
-        "성공 확률 12%. 생존 확률 8%. 하지만 이것이 인류의 마지막 기회다.",
-        "당신의 임무: 적 함대를 격파하고 지구를 구하라.",
-        "인류의 미래가 당신의 손에 달려 있다. 출격 준비 완료. 행운을 빈다, 파일럿!"
+        "이 전투기는 외계 기술을 역설계하여 만든 최첨단 무기 시스템을 탑재하고 있다.",
+        "성공 확률 12%, 생존 확률 8%. 하지만 이것이 인류의 마지막 기회다.",
+        "당신의 임무는 명확하다. 적 함대를 격파하고 지구를 구하는 것.",
+        "70억 인류의 미래가 당신의 손에 달려 있다.",
+        "출격 준비가 완료되었다. 행운을 빈다, 파일럿."
     ];
     
     // 모든 라인 초기화
@@ -3665,15 +3816,15 @@ function showStoryOutro() {
     
     const playerName = localStorage.getItem('lastPlayerName') || '파일럿';
     const stories = [
-        `⏱ TIME: 2157.12.25 23:47 | LOCATION: NEBULA SECTOR-7`,
-        `>>> [전투 종료] 최종 보스함 '네뷸라 임페리얼' 격파 확인. 핵 반응로 폭발.`,
-        `>>> 적 전함 3척 전멸. 호위함 전멸. 성운 제7구역 완전 장악.`,
-        `>>> 지구 방위 시스템 재가동. 민간인 대피소 봉쇄 해제. 인류 승리 선언.`,
-        `>>> ${playerName} 파일럿, 당신의 용맹함이 70억 인류를 구했습니다.`,
-        `>>> 당신은 오늘부터 지구의 영웅입니다. 역사에 길이 남을 이름이 되었습니다.`,
-        `>>> 전투기 '네뷸라 스트라이커'는 박물관에 영구 보존될 것입니다.`,
-        `>>> 임무 완료. 귀환을 허가합니다. 환영 퍼레이드를 준비하겠습니다.`,
-        `>>> 정말 수고하셨습니다, ${playerName} 파일럿. 당신은 진정한 영웅입니다.`
+        "서기 2157년 12월 25일, 성운 제7구역.",
+        "최종 보스함 네뷸라 임페리얼이 격파되었다. 거대한 핵 반응로가 폭발하며 적 함대의 심장이 사라졌다.",
+        "대형 전함 3척 전멸. 호위함 전멸. 성운 제7구역이 완전히 장악되었다.",
+        "지구 방위 시스템이 재가동되고, 민간인 대피소의 봉쇄가 해제되었다. 인류가 승리를 선언했다.",
+        `${playerName} 파일럿, 당신의 용맹함이 70억 인류를 구했다.`,
+        "당신은 오늘부터 지구의 영웅이다. 역사에 길이 남을 이름이 되었다.",
+        "전투기 네뷸라 스트라이커는 박물관에 영구 보존될 것이다. 성운의 수호자로서 당신의 이야기는 영원히 기억될 것이다.",
+        "임무 완료. 귀환을 허가한다. 환영 퍼레이드가 준비되어 있다.",
+        `정말 수고했다, ${playerName} 파일럿. 당신은 진정한 영웅이다.`
     ];
     
     // 모든 라인 초기화
@@ -3806,6 +3957,307 @@ function animateNumber(element, start, end, duration) {
     update();
 }
 
+// ========== 리더보드 시스템 ==========
+
+function saveToLeaderboard() {
+    const nameInput = document.getElementById('playerNameInput');
+    const playerName = nameInput.value.trim();
+    
+    if (!playerName) {
+        alert('이름을 입력해주세요!');
+        return;
+    }
+    
+    // 플레이 시간 계산 (초 단위)
+    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    const playTimeFormatted = formatTime(playTime);
+    
+    // 현재 우주선 이름
+    const shipNames = {
+        'red': '레드 파이터',
+        'blue': '블루 크루저',
+        'black': '블랙 어설트'
+    };
+    const shipName = shipNames[currentShip] || '레드 파이터';
+    
+    // 리더보드 데이터 생성
+    const entry = {
+        name: playerName,
+        score: score,
+        time: playTime,
+        timeFormatted: playTimeFormatted,
+        ship: shipName,
+        date: new Date().toLocaleDateString('ko-KR')
+    };
+    
+    // localStorage에서 기존 리더보드 불러오기
+    let leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    
+    // 새 항목 추가
+    leaderboard.push(entry);
+    
+    // 점수 기준으로 정렬 (높은 순)
+    leaderboard.sort((a, b) => b.score - a.score);
+    
+    // 상위 10개만 유지
+    leaderboard = leaderboard.slice(0, 10);
+    
+    // localStorage에 저장
+    localStorage.setItem('spaceGameLeaderboard', JSON.stringify(leaderboard));
+    
+    alert(`✅ "${playerName}" 님의 기록이 저장되었습니다!`);
+    nameInput.value = '';
+}
+
+function showLeaderboard() {
+    const leaderboardScreen = document.getElementById('leaderboardScreen');
+    const leaderboardTable = document.getElementById('leaderboardTable');
+    
+    // 리더보드 데이터 불러오기
+    const leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    
+    // 테이블 초기화
+    leaderboardTable.innerHTML = '';
+    
+    if (leaderboard.length === 0) {
+        leaderboardTable.innerHTML = '<div class="empty-leaderboard">아직 기록이 없습니다. 첫 번째 영웅이 되어주세요!</div>';
+    } else {
+        // 헤더 추가
+        const header = document.createElement('div');
+        header.className = 'leaderboard-header';
+        header.innerHTML = `
+            <div>순위</div>
+            <div>이름</div>
+            <div>점수</div>
+            <div>플레이 시간</div>
+            <div>우주선</div>
+        `;
+        leaderboardTable.appendChild(header);
+        
+        // 각 항목 추가
+        leaderboard.forEach((entry, index) => {
+            const row = document.createElement('div');
+            row.className = `leaderboard-row rank-${index + 1}`;
+            row.innerHTML = `
+                <div class="leaderboard-rank">#${index + 1}</div>
+                <div class="leaderboard-name">${entry.name}</div>
+                <div class="leaderboard-score">${entry.score.toLocaleString()}</div>
+                <div class="leaderboard-time">${entry.timeFormatted}</div>
+                <div class="leaderboard-ship">${entry.ship}</div>
+            `;
+            leaderboardTable.appendChild(row);
+        });
+    }
+    
+    // 리더보드 화면 표시
+    leaderboardScreen.classList.remove('hidden');
+}
+
+function closeLeaderboard() {
+    document.getElementById('leaderboardScreen').classList.add('hidden');
+}
+
+function formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${minutes}분 ${secs}초`;
+}
+
+// 영웅 훈장 이미지 생성 및 다운로드
+function downloadHeroBadge() {
+    // 입력된 이름 가져오기 (localStorage에서도 확인)
+    const nameInput = document.getElementById('playerNameInput');
+    let playerName = nameInput ? nameInput.value.trim() : '';
+    
+    // 입력이 없으면 localStorage에서 가져오기
+    if (!playerName) {
+        playerName = localStorage.getItem('lastPlayerName') || '익명의 영웅';
+    } else {
+        // 입력이 있으면 localStorage에 저장
+        localStorage.setItem('lastPlayerName', playerName);
+    }
+    
+    console.log(`[영웅 훈장] 생성 중... 이름: ${playerName}`);
+    
+    // Canvas 생성 (더 큰 사이즈로 고해상도)
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 1700;
+    const ctx = canvas.getContext('2d');
+    
+    // 배경 그라데이션
+    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    gradient.addColorStop(0, '#0a0a2e');
+    gradient.addColorStop(0.5, '#16213e');
+    gradient.addColorStop(1, '#0f3460');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // 별 배경 효과
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    for (let i = 0; i < 200; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const size = Math.random() * 2;
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    // 테두리
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 15;
+    ctx.strokeRect(30, 30, canvas.width - 60, canvas.height - 60);
+    
+    // 내부 테두리
+    ctx.strokeStyle = '#ff6600';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(50, 50, canvas.width - 100, canvas.height - 100);
+    
+    // 상단 장식 원
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(canvas.width / 2, 200, 120, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 별 장식 (중앙 상단)
+    drawStar(ctx, canvas.width / 2, 200, 80, 40, 5, '#fff');
+    
+    // 타이틀
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 85px Arial';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
+    ctx.shadowBlur = 30;
+    ctx.fillText('지구 방위 영웅', canvas.width / 2, 390);
+    
+    ctx.font = 'bold 65px Arial';
+    ctx.fillStyle = '#00d4ff';
+    ctx.shadowColor = 'rgba(0, 212, 255, 0.8)';
+    ctx.fillText('EARTH DEFENDER', canvas.width / 2, 470);
+    ctx.shadowBlur = 0;
+    
+    // 구분선
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(200, 520);
+    ctx.lineTo(1000, 520);
+    ctx.stroke();
+    
+    // 플레이어 이름 (대형, 동적 크기 조정)
+    ctx.fillStyle = '#ffffff';
+    // 이름 길이에 따라 폰트 크기 조정
+    let nameFontSize = 95;
+    if (playerName.length > 10) {
+        nameFontSize = 75;
+    } else if (playerName.length > 7) {
+        nameFontSize = 85;
+    }
+    ctx.font = `bold ${nameFontSize}px Arial`;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+    ctx.shadowBlur = 20;
+    ctx.fillText(playerName, canvas.width / 2, 640);
+    ctx.shadowBlur = 0;
+    
+    // 훈장 내용
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 48px Arial';
+    ctx.fillText('파일럿', canvas.width / 2, 715);
+    
+    // 성과 정보 박스
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(150, 790, canvas.width - 300, 360);
+    
+    ctx.strokeStyle = '#00d4ff';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(150, 790, canvas.width - 300, 360);
+    
+    // 성과 정보
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 42px Arial';
+    ctx.textAlign = 'left';
+    
+    const finalScore = score;
+    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    const playTimeFormatted = formatTime(playTime);
+    const shipNames = {
+        'red': '레드 파이터',
+        'blue': '블루 크루저',
+        'black': '블랙 어설트'
+    };
+    const shipName = shipNames[currentShip] || '레드 파이터';
+    const date = new Date().toLocaleDateString('ko-KR');
+    
+    const lineHeight = 75;
+    let yPos = 865;
+    ctx.fillText(`🎯 최종 점수: ${finalScore.toLocaleString()}`, 200, yPos);
+    yPos += lineHeight;
+    ctx.fillText(`⏱️ 플레이 시간: ${playTimeFormatted}`, 200, yPos);
+    yPos += lineHeight;
+    ctx.fillText(`🚀 전투기: ${shipName}`, 200, yPos);
+    yPos += lineHeight;
+    ctx.fillText(`📅 임무 완수일: ${date}`, 200, yPos);
+    
+    // 하단 문구
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 52px Arial';
+    ctx.fillText('이 영웅은 70억 인류를 구했다', canvas.width / 2, 1270);
+    
+    ctx.fillStyle = '#ff6600';
+    ctx.font = 'bold 48px Arial';
+    ctx.fillText('성운의 수호자', canvas.width / 2, 1345);
+    
+    ctx.fillStyle = '#00d4ff';
+    ctx.font = '38px Arial';
+    ctx.fillText('네뷸라 스트라이커 프로젝트', canvas.width / 2, 1425);
+    
+    // 서명 라인
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(350, 1530);
+    ctx.lineTo(850, 1530);
+    ctx.stroke();
+    
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '34px Arial';
+    ctx.fillText('지구 방위군 사령관', canvas.width / 2, 1590);
+    
+    // 이미지 다운로드
+    canvas.toBlob(function(blob) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = `영웅훈장_${playerName}_${date.replace(/\./g, '-')}.png`;
+        link.href = url;
+        link.click();
+        URL.revokeObjectURL(url);
+        
+        alert(`🎖️ ${playerName}님의 영웅 훈장이 다운로드되었습니다!`);
+    });
+}
+
+// 별 그리기 헬퍼 함수
+function drawStar(ctx, cx, cy, outerRadius, innerRadius, points, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.translate(cx, cy);
+    ctx.moveTo(0, 0 - outerRadius);
+    
+    for (let i = 0; i < points; i++) {
+        ctx.rotate(Math.PI / points);
+        ctx.lineTo(0, 0 - innerRadius);
+        ctx.rotate(Math.PI / points);
+        ctx.lineTo(0, 0 - outerRadius);
+    }
+    
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
 // ========== 최종 보스 격파 극적 효과 ==========
 
 let finalBossDefeatInProgress = false;
@@ -3917,4 +4369,30 @@ function hideBossStatus() {
     if (bossStatus) {
         bossStatus.classList.add('hidden');
     }
+}
+
+// 보스 상태 메시지 동적 업데이트
+function updateBossStatusMessage() {
+    if (!currentBoss) return;
+    
+    const bossSubtitleElement = document.getElementById('bossSubtitle');
+    if (!bossSubtitleElement) return;
+    
+    const healthPercent = (currentBoss.health / currentBoss.maxHealth) * 100;
+    let statusMessage = `Stage ${currentBoss.stage} Boss`;
+    
+    // 체력 상태에 따른 메시지 변경
+    if (healthPercent > 70) {
+        statusMessage += " - 출현!";
+    } else if (healthPercent > 50) {
+        statusMessage += " - 경계 중...";
+    } else if (healthPercent > 30) {
+        statusMessage += " - 약해지고 있다!";
+    } else if (healthPercent > 10) {
+        statusMessage += " - 분노! 위험!";
+    } else {
+        statusMessage += " - 거의 처치 직전!";
+    }
+    
+    bossSubtitleElement.textContent = statusMessage;
 }

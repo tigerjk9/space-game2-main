@@ -943,11 +943,16 @@ body {
     bottom: 80px;
     left: 50%;
     transform: translateX(-50%);
-    display: flex;
+    display: none; /* 기본적으로 숨김 - 게임 시작 시에만 표시 */
     flex-direction: row;
     gap: 12px;
     z-index: 15;
     justify-content: center;
+}
+
+/* 게임 활성화 시 표시 */
+.game-controls.active {
+    display: flex;
 }
 
 .control-btn {
@@ -1208,6 +1213,7 @@ body {
         rgba(255, 0, 255, 0.6));
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     mask-composite: exclude;
     animation: borderGlow 3s ease-in-out infinite;
 }
@@ -1761,8 +1767,29 @@ body {
     transition: opacity 0.5s ease-in-out;
     padding-left: 15px;
     position: relative;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
-    animation: lineSlideIn 0.6s ease-out forwards;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8),
+                 0 0 10px rgba(0, 212, 255, 0.3);
+    animation: lineSlideIn 0.6s ease-out forwards, textGlitch 0.1s ease-in-out;
+}
+
+/* 타이핑 중 글리치 효과 */
+@keyframes textGlitch {
+    0%, 100% {
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8),
+                     0 0 10px rgba(0, 212, 255, 0.3);
+    }
+    25% {
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8),
+                     -2px 0 10px rgba(255, 0, 255, 0.5);
+    }
+    50% {
+        text-shadow: -2px 2px 4px rgba(0, 0, 0, 0.8),
+                     2px 0 10px rgba(0, 255, 255, 0.5);
+    }
+    75% {
+        text-shadow: 2px -2px 4px rgba(0, 0, 0, 0.8),
+                     0 2px 10px rgba(255, 255, 0, 0.5);
+    }
 }
 
 .story-line::before {

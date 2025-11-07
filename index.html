@@ -6,6 +6,8 @@
     <title>✨ NEBULA STRIKER - 네뷸라의 수호자 </title>
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="leaderboard-styles.css">
+    <title>네뷸라 스트라이커 - Nebula Striker</title>
 </head>
 <body>
     <div id="gameContainer">
@@ -178,7 +180,7 @@
             <div class="pause-content">
                 <h1>⏸️ 일시정지</h1>
                 <div class="pause-buttons">
-                    <button onclick="togglePause()" class="resume-btn">계속하기</button>
+                    <button onclick="resumeFromPause()" class="resume-btn">계속하기</button>
                     <button onclick="confirmRestart()" class="restart-btn">재시작</button>
                 </div>
             </div>
@@ -206,10 +208,7 @@
             <div id="victoryContent">
                 <h1>🏆 임무 완수!</h1>
                 <p class="victory-message">인류를 구한 영웅이 되었습니다!</p>
-                <div class="victory-buttons">
-                    <button onclick="goToHome()" class="victory-btn home-btn">처음으로</button>
-                    <button onclick="startRestartCountdown()" class="victory-btn restart-btn">다시 도전</button>
-                </div>
+                <!-- 처음으로/다시 도전 버튼 제거 (금방 사라지므로) -->
             </div>
             <!-- 극적인 점수/코인 모달 -->
             <div id="victoryModal" class="victory-modal hidden">
@@ -233,10 +232,29 @@
                             </div>
                         </div>
                     </div>
+                    <!-- 이름 입력 폼 -->
+                    <div class="name-input-section">
+                        <label for="playerNameInput">이름을 입력하세요:</label>
+                        <input type="text" id="playerNameInput" maxlength="15" placeholder="영웅의 이름" />
+                        <button onclick="saveToLeaderboard()" class="save-btn">📝 리더보드 저장</button>
+                    </div>
                     <div class="modal-buttons">
+                        <button onclick="downloadHeroBadge()" class="modal-btn badge-btn">🎖️ 영웅 훈장<br>다운로드</button>
+                        <button onclick="showLeaderboard()" class="modal-btn leaderboard-btn">🏆 리더보드</button>
                         <button onclick="goToHome()" class="modal-btn home-modal-btn">🏠 처음으로</button>
                     </div>
                 </div>
+            </div>
+        </div>
+        
+        <!-- 리더보드 화면 -->
+        <div id="leaderboardScreen" class="hidden">
+            <div class="leaderboard-content">
+                <h1>🏆 명예의 전당</h1>
+                <div id="leaderboardTable">
+                    <!-- 리더보드 내용이 여기에 동적으로 생성됩니다 -->
+                </div>
+                <button onclick="closeLeaderboard()" class="leaderboard-close-btn">닫기</button>
             </div>
         </div>
         
