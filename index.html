@@ -337,10 +337,6 @@
             <span>📟</span>
         </div>
     </div>
-    <audio id="bgMusic" loop>
-        <source src="background-music.mp3" type="audio/mpeg">
-    </audio>
-    
     <footer class="game-footer">
         <div class="footer-content">
             <p>🌟 <strong>AI티처스쿨</strong> | 송유진 × 김진관 @ All rights reserved.</p>
@@ -348,18 +344,6 @@
     </footer>
     
     <script src="game.js"></script>
-    <script>
-        // 긴급 디버그 스크립트
-        console.log('🔍 HTML 로드 완료');
-        console.log('📦 initGame 함수 존재?', typeof initGame);
-        console.log('📦 startGame 함수 존재?', typeof startGame);
-        
-        // game.js가 로드되지 않은 경우 에러 표시
-        if (typeof initGame === 'undefined') {
-            console.error('❌ game.js 파일이 로드되지 않았습니다!');
-            alert('게임 파일 로드 실패! 개발자 도구(F12)의 Console 탭을 확인하세요.');
-        }
-    </script>
 </body>
 </html>
 

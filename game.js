@@ -133,172 +133,13 @@ let bgMusicGain = null;
 
 // 배경음악 재생 (비활성화됨)
 function startBackgroundMusic(type = 'gameplay') {
-    // 배경음악 비활성화 - 파일 없음
-    return;
-    
-    const now = audioContext.currentTime;
-    
-    // 베이스 라인 (어두운 분위기)
-    const bass = audioContext.createOscillator();
-    bass.type = 'sawtooth';
-    bass.frequency.value = 55; // A1
-    
-    const bassGain = audioContext.createGain();
-    bassGain.gain.value = 0.15;
-    
-    bass.connect(bassGain);
-    bassGain.connect(masterGain);
-    
-    // 리듬 펄스
-    const rhythm = audioContext.createOscillator();
-    rhythm.type = 'square';
-    rhythm.frequency.value = 110; // A2
-    
-    const rhythmGain = audioContext.createGain();
-    rhythmGain.gain.value = 0;
-    
-    // 펄스 패턴 생성
-    let time = now;
-    const beatInterval = 0.4; // 150 BPM
-    for (let i = 0; i < 200; i++) {
-        rhythmGain.gain.setValueAtTime(0.08, time);
-        rhythmGain.gain.setValueAtTime(0, time + 0.05);
-        time += beatInterval;
-    }
-    
-    rhythm.connect(rhythmGain);
-    rhythmGain.connect(masterGain);
-    
-    // 화음 패드 (암울한 분위기)
-    const chord1 = audioContext.createOscillator();
-    chord1.type = 'sine';
-    chord1.frequency.value = 220; // A3
-    
-    const chord2 = audioContext.createOscillator();
-    chord2.type = 'sine';
-    chord2.frequency.value = 261.63; // C4
-    
-    const chord3 = audioContext.createOscillator();
-    chord3.type = 'sine';
-    chord3.frequency.value = 329.63; // E4
-    
-    const chordGain = audioContext.createGain();
-    chordGain.gain.value = 0.05;
-    
-    chord1.connect(chordGain);
-    chord2.connect(chordGain);
-    chord3.connect(chordGain);
-    chordGain.connect(masterGain);
-    
-    // 긴장감을 주는 고음 신시사이저
-    const lead = audioContext.createOscillator();
-    lead.type = 'triangle';
-    lead.frequency.value = 440; // A4
-    
-    const leadGain = audioContext.createGain();
-    leadGain.gain.value = 0;
-    
-    // 멜로디 패턴
-    let melodyTime = now;
-    const notes = [440, 493.88, 523.25, 587.33, 523.25, 493.88]; // A, B, C, D, C, B
-    for (let i = 0; i < 100; i++) {
-        const noteIndex = i % notes.length;
-        lead.frequency.setValueAtTime(notes[noteIndex], melodyTime);
-        leadGain.gain.setValueAtTime(0.06, melodyTime);
-        leadGain.gain.setValueAtTime(0, melodyTime + 0.3);
-        melodyTime += 0.8;
-    }
-    
-    lead.connect(leadGain);
-    leadGain.connect(masterGain);
-    
-    // 모든 오실레이터 시작
-    bass.start(now);
-    rhythm.start(now);
-    chord1.start(now);
-    chord2.start(now);
-    chord3.start(now);
-    lead.start(now);
-    
-    // 80초 후 페이드아웃 및 정지
-    const duration = 80;
-    const fadeOutTime = 0.5; // 0.5초 페이드아웃
-    
-    // 페이드아웃 적용
-    bassGain.gain.setValueAtTime(0.15, now + duration - fadeOutTime);
-    bassGain.gain.linearRampToValueAtTime(0, now + duration);
-    
-    rhythmGain.gain.setValueAtTime(0.08, now + duration - fadeOutTime);
-    rhythmGain.gain.linearRampToValueAtTime(0, now + duration);
-    
-    chordGain.gain.setValueAtTime(0.05, now + duration - fadeOutTime);
-    chordGain.gain.linearRampToValueAtTime(0, now + duration);
-    
-    leadGain.gain.setValueAtTime(0.06, now + duration - fadeOutTime);
-    leadGain.gain.linearRampToValueAtTime(0, now + duration);
-    
-    bass.stop(now + duration + 0.1);
-    rhythm.stop(now + duration + 0.1);
-    chord1.stop(now + duration + 0.1);
-    chord2.stop(now + duration + 0.1);
-    chord3.stop(now + duration + 0.1);
-    lead.stop(now + duration + 0.1);
-    
-    bgMusicSource = { bass, rhythm, chord1, chord2, chord3, lead, bassGain, rhythmGain, chordGain, leadGain };
-    
-    // 음악 반복 (페이드아웃 시간 고려)
-    setTimeout(() => {
-        bgMusicSource = null;
-        if (gameActive) {
-            setTimeout(() => startBackgroundMusic(), 300); // 0.3초 대기 후 재시작
-        }
-    }, (duration + 0.5) * 1000);
+    // 배경음악 비활성화 - assets/audio/bgm/ 파일이 없으면 이 함수는 동작하지 않습니다.
+    // BGM 파일을 추가하려면 AUDIO_GUIDE.md를 참고하세요.
 }
 
-// 배경음악 정지 (비활성화됨)
+// 배경음악 정지
 function stopBackgroundMusic() {
-    // 배경음악 비활성화 - 파일 없음
-    return;
-    
-    if (bgMusicSource && audioContext) {
-        const now = audioContext.currentTime;
-        const fadeTime = 0.3;
-        
-        // 페이드아웃
-        if (bgMusicSource.bassGain) {
-            bgMusicSource.bassGain.gain.setValueAtTime(bgMusicSource.bassGain.gain.value, now);
-            bgMusicSource.bassGain.gain.linearRampToValueAtTime(0, now + fadeTime);
-        }
-        if (bgMusicSource.rhythmGain) {
-            bgMusicSource.rhythmGain.gain.setValueAtTime(bgMusicSource.rhythmGain.gain.value, now);
-            bgMusicSource.rhythmGain.gain.linearRampToValueAtTime(0, now + fadeTime);
-        }
-        if (bgMusicSource.chordGain) {
-            bgMusicSource.chordGain.gain.setValueAtTime(bgMusicSource.chordGain.gain.value, now);
-            bgMusicSource.chordGain.gain.linearRampToValueAtTime(0, now + fadeTime);
-        }
-        if (bgMusicSource.leadGain) {
-            bgMusicSource.leadGain.gain.setValueAtTime(bgMusicSource.leadGain.gain.value, now);
-            bgMusicSource.leadGain.gain.linearRampToValueAtTime(0, now + fadeTime);
-        }
-        
-        // 페이드아웃 후 정지
-        setTimeout(() => {
-            if (bgMusicSource) {
-                try {
-                    bgMusicSource.bass && bgMusicSource.bass.stop();
-                    bgMusicSource.rhythm && bgMusicSource.rhythm.stop();
-                    bgMusicSource.chord1 && bgMusicSource.chord1.stop();
-                    bgMusicSource.chord2 && bgMusicSource.chord2.stop();
-                    bgMusicSource.chord3 && bgMusicSource.chord3.stop();
-                    bgMusicSource.lead && bgMusicSource.lead.stop();
-                } catch(e) {
-                    // 이미 정지된 경우 무시
-                }
-                bgMusicSource = null;
-            }
-        }, fadeTime * 1000 + 100);
-    }
+    // 배경음악 비활성화 - BGM 파일 미포함
 }
 
 // 총 발사 효과음
@@ -507,7 +348,8 @@ function createStars() {
             x: Math.random() * canvas.width,
             y: Math.random() * canvas.height,
             size: Math.random() * 2,
-            speed: Math.random() * 0.5 + 0.2
+            speed: Math.random() * 0.5 + 0.2,
+            brightness: 0.5 + Math.random() * 0.5
         });
     }
 }
@@ -1233,7 +1075,6 @@ function createSatellite() {
         sat.angle = (index * (Math.PI * 2)) / satellites.length;
     });
     
-    console.log(`✨ 위성 추가! 총 ${satellites.length}개 (각도 재분배 완료)`);
 }
 
 // 위성 업데이트 및 발사
@@ -1410,12 +1251,7 @@ function drawExplosions() {
 // 플레이어 발사
 function shoot() {
     playShootSound(); // 발사 효과음
-    
-    // 디버깅: 보스가 있을 때 총알 발사 로그
-    if (currentBoss && playerBullets.length < 5) {
-        console.log(`🔫 총알 발사! 무기 레벨: ${weaponLevel}, 플레이어 위치: (${player.x}, ${player.y})`);
-    }
-    
+
     if (weaponLevel === 1) {
         // 레벨 1: 단일 발사
         playerBullets.push({
@@ -1549,23 +1385,21 @@ function spawnHealthItem() {
 
 // 체력 아이템 업데이트
 function updateHealthItems() {
-    healthItems.forEach((item, index) => {
+    healthItems = healthItems.filter(item => {
         item.y += item.speed;
         item.pulse += 0.1;
-        
+
         // 화면 밖으로 나간 아이템 제거
-        if (item.y > canvas.height + 50) {
-            healthItems.splice(index, 1);
-            return;
-        }
-        
+        if (item.y > canvas.height + 50) return false;
+
         // 플레이어와 충돌 체크
         if (checkCollision(player, item)) {
             health = Math.min(health + 30, 100); // 최대 100
             playItemSound();
             updateUI();
-            healthItems.splice(index, 1);
+            return false;
         }
+        return true;
     });
 }
 
@@ -1619,21 +1453,18 @@ function spawnPowerUp() {
 
 // 에너지 아이템 업데이트
 function updatePowerUps() {
-    powerUps.forEach((powerUp, index) => {
+    powerUps = powerUps.filter(powerUp => {
         powerUp.y += powerUp.speed;
         powerUp.rotation += 0.05;
-        
+
         // 화면 밖으로 나간 아이템 제거
-        if (powerUp.y > canvas.height + 50) {
-            powerUps.splice(index, 1);
-            return;
-        }
-        
+        if (powerUp.y > canvas.height + 50) return false;
+
         // 플레이어와 충돌 체크
         if (checkCollision(player, powerUp)) {
             weaponLevel++;
             playItemSound();
-            
+
             // 5레벨 달성 시 첫 위성 추가, 이후 3레벨마다 위성 추가
             if (weaponLevel === 5) {
                 createSatellite();
@@ -1642,10 +1473,11 @@ function updatePowerUps() {
                 createSatellite();
                 addTerminalLine && addTerminalLine(`🛰️ 위성 추가! 총 ${satellites.length}개`, 'terminalSuccess');
             }
-            
+
             addTerminalLine && addTerminalLine(`⚡ 무기 레벨 ${weaponLevel} 달성!`, 'terminalSuccess');
-            powerUps.splice(index, 1);
+            return false;
         }
+        return true;
     });
 }
 
@@ -1825,8 +1657,6 @@ function spawnBoss(level) {
         enraged: false
     };
     
-    console.log(`🚨 보스 생성! ${bossData[level].name} - 위치: (${currentBoss.x}, ${currentBoss.y}), 크기: ${currentBoss.width}x${currentBoss.height}, 체력: ${currentBoss.health}`);
-    console.log(`📊 보스 충돌 박스: 중심(${currentBoss.x + currentBoss.width/2}, ${currentBoss.y + currentBoss.height/2}), 반지름: ${currentBoss.width/2}`);
     addTerminalLine && addTerminalLine(`⚠️ 보스 출현: ${bossData[level].name}! ⚠️`, 'terminalError');
     
     // 보스 상태 UI 표시
@@ -2162,10 +1992,14 @@ function updateBoss() {
     
     // 플레이어와 충돌 체크
     if (checkCollision(player, currentBoss)) {
-        if (onPlayerDamage(20)) {
-            // 플레이어를 밀어냄
-            player.x = canvas.width / 2;
-            player.y = canvas.height - 100;
+        const isGodMode = window.godMode || false;
+        const isInvincible = window.invincibleMode || false;
+        if (!isGodMode && !isInvincible) {
+            if (onPlayerDamage(20)) {
+                // 플레이어를 밀어냄
+                player.x = canvas.width / 2;
+                player.y = canvas.height - 100;
+            }
         }
     }
 }
@@ -2330,14 +2164,14 @@ function updateEnemies() {
             const dx = player.x - enemy.x;
             const dy = player.y - enemy.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            enemy.x += (dx / distance) * enemy.speed * 0.3;
-            enemy.y += enemy.speed;
+
+            enemy.x += (dx / distance) * enemy.speed * enemySpeedMultiplier * 0.3;
+            enemy.y += enemy.speed * enemySpeedMultiplier;
         } else if (enemy.type === 'diagonal') {
             // 사선형: 대각선으로 이동
-            enemy.x += enemy.horizontalSpeed * enemy.speed * 0.5;
-            enemy.y += enemy.speed;
-            
+            enemy.x += enemy.horizontalSpeed * enemy.speed * enemySpeedMultiplier * 0.5;
+            enemy.y += enemy.speed * enemySpeedMultiplier;
+
             // 화면 가장자리에 닿으면 방향 반전
             if (enemy.x < 20 || enemy.x > canvas.width - 20) {
                 enemy.horizontalSpeed *= -1;
@@ -2398,17 +2232,11 @@ function updateBullets() {
         
         // 보스와 충돌 체크
         if (currentBoss) {
-            // 디버깅: 처음 몇 개 총알만 체크 로그 출력
-            if (bIndex < 3 && playerBullets.length < 10) {
-                console.log(`🎯 충돌 체크 중... 총알 #${bIndex}: (${bullet.x.toFixed(0)}, ${bullet.y.toFixed(0)}), 보스: (${currentBoss.x.toFixed(0)}, ${currentBoss.y.toFixed(0)})`);
-            }
-            
             const bossCollision = checkBossBulletCollision(bullet, currentBoss);
-            
+
             if (bossCollision) {
                 const damage = bullet.damage || 1;
                 currentBoss.health -= damage;
-                console.log(`🎯 보스 피격! ${currentBoss.name} 체력: ${currentBoss.health}/${currentBoss.maxHealth} (데미지: -${damage})`);
                 
                 // 폭발 효과
                 if (bullet.explosive) {
@@ -2584,11 +2412,6 @@ function checkBossBulletCollision(bullet, boss) {
     // 원형 충돌 감지: 거리가 두 반지름의 합보다 작으면 충돌
     const isColliding = distance < (bossRadius + bulletRadius);
     
-    // 디버깅: 충돌 발생 시 로그 출력
-    if (isColliding) {
-        console.log(`✅ 보스 충돌! 거리: ${distance.toFixed(1)}, 임계값: ${(bossRadius + bulletRadius).toFixed(1)}, 총알: (${bullet.x.toFixed(0)}, ${bullet.y.toFixed(0)}), 보스: (${boss.x.toFixed(0)}, ${boss.y.toFixed(0)})`);
-    }
-    
     return isColliding;
 }
 
@@ -2661,7 +2484,6 @@ function updateUI() {
     if (currentTier > previousTier) {
         const earnedCoins = (currentTier - previousTier) * 5;
         coins += earnedCoins;
-        console.log(`💰 [코인 획득] 점수: ${score}, 코인 +${earnedCoins}, 총 코인: ${coins}`);
         addTerminalLine && addTerminalLine(`💰 +${earnedCoins} 코인 획득! (총 ${coins}코인)`, 'terminalSuccess');
     }
     
@@ -2673,10 +2495,6 @@ function updateUI() {
     if (bombsValue) bombsValue.textContent = bombs;
     if (coinsValue) {
         coinsValue.textContent = coins;
-        // 디버깅: 코인 UI 업데이트 확인
-        if (score > 0 && score % 200 < 10) { // 200점 근처에서만 로그
-            console.log(`🔄 [UI 업데이트] 코인 UI 반영: ${coins}`);
-        }
     }
     if (stageNumber) stageNumber.textContent = currentStage;
 }
@@ -2695,7 +2513,6 @@ function gameOver() {
     // 보스 상태 UI 숨김
     hideBossStatus();
     
-    console.log(`[gameOver] 게임 종료 - 최종 점수: ${score}, 획득 코인: ${coins}`);
     
     // 게임 오버 화면 표시
     document.getElementById('gameOver').classList.remove('hidden');
@@ -2705,15 +2522,13 @@ function gameOver() {
 
 // 게임 시작 함수
 function startGame(selectedDifficulty) {
-    console.log('[startGame] 호출됨, 난이도:', selectedDifficulty);
     // 난이도 설정
     if (selectedDifficulty) {
         setDifficulty(selectedDifficulty);
     }
-    
+
     // 시작 화면 숨기고 스토리 표시
     document.getElementById('startScreen').classList.add('hidden');
-    console.log('[startGame] 시작 화면 숨김, 스토리 표시 시작');
     showStoryIntro();
 }
 
@@ -2771,7 +2586,6 @@ function actuallyStartGame() {
     // 난이도 적용
     applyStageDifficulty();
     
-    console.log(`[actuallyStartGame] 게임 완전 초기화 - 점수: ${score}, 체력: ${health}, 코인: ${coins}, 폭탄: ${bombs}`);
     
     // UI 업데이트
     updateUI();
@@ -2806,9 +2620,8 @@ function showVictoryScreen() {
     
     // 최종 점수와 코인을 전역 변수에 저장 (모달에서 사용)
     window.victoryScore = score;
-    window.victoryCoins = Math.floor(score / 200) * 5;
+    window.victoryCoins = coins;
     
-    console.log('🏆 게임 승리! 최종 점수:', score);
     
     // 스토리 아웃트로 표시
     showStoryOutro();
@@ -2866,7 +2679,6 @@ function goToHome() {
     // 플레이어 이름 초기화
     localStorage.removeItem('lastPlayerName');
     
-    console.log(`[goToHome] 게임 상태 완전 리셋 (우주선 + 이름 포함)`);
     
     // 스테이지 초기화
     currentStage = 1;
@@ -2888,7 +2700,7 @@ function goToHome() {
     
     // 모든 오버레이 숨기기
     document.getElementById('pauseOverlay').classList.add('hidden');
-    const gameOverScreen = document.getElementById('gameOverScreen');
+    const gameOverScreen = document.getElementById('gameOver');
     if (gameOverScreen) gameOverScreen.classList.add('hidden');
     document.getElementById('restartModal').classList.add('hidden');
     document.getElementById('countdownOverlay').classList.add('hidden');
@@ -2909,7 +2721,6 @@ function goToHome() {
     const coinsValueElement = document.querySelector('#coins .stat-value');
     if (coinsValueElement) {
         coinsValueElement.textContent = coins;
-        console.log(`[goToHome UI 업데이트] 코인 UI: ${coins}`);
     }
     
     // 시작 화면 표시
@@ -3017,7 +2828,6 @@ function restartGame() {
     // 플레이어 이름 초기화
     localStorage.removeItem('lastPlayerName');
     
-    console.log(`[restartGame] 게임 재시작 - 코인: ${coins}, 폭탄: ${bombs}, 우주선: ${currentShip}`);
     
     // UI 업데이트
     updateUI();
@@ -3245,27 +3055,6 @@ function resumeFromPause() {
     }, 1000);
 }
 
-// 보스 미사일 발사
-function bossShoot(boss) {
-    const bulletSpeed = 4;
-    const bulletSize = 8;
-    
-    // 플레이어를 향해 3발 발사
-    for (let i = -1; i <= 1; i++) {
-        const angle = Math.atan2(player.y - boss.y, player.x - boss.x) + (i * 0.3);
-        
-        enemyBullets.push({
-            x: boss.x + boss.width / 2,
-            y: boss.y + boss.height / 2,
-            width: bulletSize,
-            height: bulletSize,
-            vx: Math.cos(angle) * bulletSpeed,
-            vy: Math.sin(angle) * bulletSpeed,
-            color: boss.color || '#00ff88'
-        });
-    }
-}
-
 // 메인 게임 루프
 function gameLoop() {
     // 일시정지 중이면 게임 로직 업데이트 안 함
@@ -3378,7 +3167,6 @@ function initGame() {
     localStorage.removeItem('spaceGameCurrentShip');
     localStorage.removeItem('spaceGameOwnedShips');
     
-    console.log(`[initGame] 게임 초기화 - 코인: ${coins}, 폭탄: ${bombs}, 우주선: ${currentShip}`);
     
     createStars();
     createPlanets();
@@ -3395,44 +3183,30 @@ function initGame() {
     const skipStoryBtn = document.getElementById('skipStory');
     if (skipStoryBtn) {
         skipStoryBtn.addEventListener('click', skipStory);
-        console.log('[initGame] ✅ 스토리 스킵 버튼 등록');
     }
-    
+
     const continueBtn = document.getElementById('continueAfterStory');
     if (continueBtn) {
         continueBtn.addEventListener('click', continueAfterStory);
-        console.log('[initGame] ✅ 스토리 계속 버튼 등록');
     }
-    
+
     // 난이도 버튼 이벤트 리스너 등록
     const difficultyButtons = document.querySelectorAll('.difficulty-btn');
-    console.log('[initGame] 발견된 난이도 버튼 개수:', difficultyButtons.length);
-    
-    if (difficultyButtons.length === 0) {
-        console.error('[initGame] ⚠️ 난이도 버튼을 찾을 수 없습니다!');
-    } else {
-        difficultyButtons.forEach((btn, index) => {
-            const difficulty = btn.getAttribute('data-difficulty');
-            console.log(`[initGame] 버튼 ${index + 1} - 난이도: ${difficulty}`);
-            
-            btn.addEventListener('click', function(e) {
-                console.log('=== 난이도 버튼 클릭 ===');
-                console.log('클릭된 난이도:', difficulty);
-                e.preventDefault();
-                e.stopPropagation();
-                
-                // 모든 버튼의 선택 상태 제거
-                difficultyButtons.forEach(b => b.classList.remove('selected'));
-                // 현재 버튼 선택 상태 추가
-                this.classList.add('selected');
-                
-                // 게임 시작
-                console.log('[난이도 버튼] startGame 호출:', difficulty);
-                startGame(difficulty);
-            });
+
+    difficultyButtons.forEach(btn => {
+        const difficulty = btn.getAttribute('data-difficulty');
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            // 모든 버튼의 선택 상태 제거
+            difficultyButtons.forEach(b => b.classList.remove('selected'));
+            // 현재 버튼 선택 상태 추가
+            this.classList.add('selected');
+
+            startGame(difficulty);
         });
-        console.log('[initGame] ✅ 난이도 버튼 이벤트 리스너 등록 완료');
-    }
+    });
     
     gameLoop();
 }
@@ -3457,17 +3231,15 @@ function toggleShop() {
     if (isHidden) {
         shop.classList.remove('hidden');
         updateShopUI();
-        // 게임 일시정지
+        // 게임 일시정지 (gamePaused 플래그 사용으로 pause overlay 없이 중단)
         if (gameActive) {
-            gameActive = false;
-            stopBackgroundMusic();
+            gamePaused = true;
         }
     } else {
         shop.classList.add('hidden');
         // 게임 재개 (시작 화면이 아니고 게임오버가 아닐 때)
         if (gameStarted && health > 0) {
-            gameActive = true;
-            startBackgroundMusic();
+            gamePaused = false;
         }
     }
 }
@@ -3970,7 +3742,7 @@ function showStatus() {
     addTerminalLine(`플레이어 속도: ${player.speed}`, 'terminalInfo');
     addTerminalLine(`적 수: ${enemies.length}`, 'terminalInfo');
     addTerminalLine(`부스터 활성: ${boosterActive ? 'YES' : 'NO'}`, 'terminalInfo');
-    addTerminalLine(`부스터 쿨타임: ${boosterCooldown ? 'YES' : 'NO'}`, 'terminalInfo');
+    addTerminalLine(`부스터 게이지: ${Math.round(boosterGauge)}%`, 'terminalInfo');
 }
 
 // 체력 회복
@@ -4180,14 +3952,9 @@ function typeText(element, text, speed = 50) {
 
 // 인트로 스토리 표시
 function showStoryIntro() {
-    console.log('[showStoryIntro] 호출됨');
     const storyIntro = document.getElementById('storyIntro');
-    if (!storyIntro) {
-        console.error('[showStoryIntro] storyIntro 요소를 찾을 수 없음!');
-        return;
-    }
+    if (!storyIntro) return;
     storyIntro.classList.remove('hidden');
-    console.log('[showStoryIntro] 스토리 화면 표시됨');
     
     const stories = [
         "[조종석 녹음 - 서기 2157년 12월 20일 06:42, 지구 궤도 상공]",
@@ -4422,7 +4189,12 @@ function savePlayerName() {
     };
     
     // localStorage에서 기존 리더보드 불러오기
-    let leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    let leaderboard;
+    try {
+        leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    } catch (e) {
+        leaderboard = [];
+    }
     
     // 새 항목 추가
     leaderboard.push(entry);
@@ -4441,17 +4213,17 @@ function savePlayerName() {
     // 입력 필드는 비우지 않음 (영웅 훈장 다운로드를 위해 유지)
 }
 
-// 기존 함수 유지 (호환성)
-function saveToLeaderboard() {
-    savePlayerName();
-}
-
 function showLeaderboard() {
     const leaderboardScreen = document.getElementById('leaderboardScreen');
     const leaderboardTable = document.getElementById('leaderboardTable');
     
     // 리더보드 데이터 불러오기
-    const leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    let leaderboard;
+    try {
+        leaderboard = JSON.parse(localStorage.getItem('spaceGameLeaderboard')) || [];
+    } catch (e) {
+        leaderboard = [];
+    }
     
     // 테이블 초기화
     leaderboardTable.innerHTML = '';
@@ -4475,13 +4247,32 @@ function showLeaderboard() {
         leaderboard.forEach((entry, index) => {
             const row = document.createElement('div');
             row.className = `leaderboard-row rank-${index + 1}`;
-            row.innerHTML = `
-                <div class="leaderboard-rank">#${index + 1}</div>
-                <div class="leaderboard-name">${entry.name}</div>
-                <div class="leaderboard-score">${entry.score.toLocaleString()}</div>
-                <div class="leaderboard-time">${entry.timeFormatted}</div>
-                <div class="leaderboard-ship">${entry.ship}</div>
-            `;
+
+            const rankDiv = document.createElement('div');
+            rankDiv.className = 'leaderboard-rank';
+            rankDiv.textContent = `#${index + 1}`;
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'leaderboard-name';
+            nameDiv.textContent = entry.name; // textContent prevents XSS
+
+            const scoreDiv = document.createElement('div');
+            scoreDiv.className = 'leaderboard-score';
+            scoreDiv.textContent = entry.score.toLocaleString();
+
+            const timeDiv = document.createElement('div');
+            timeDiv.className = 'leaderboard-time';
+            timeDiv.textContent = entry.timeFormatted;
+
+            const shipDiv = document.createElement('div');
+            shipDiv.className = 'leaderboard-ship';
+            shipDiv.textContent = entry.ship;
+
+            row.appendChild(rankDiv);
+            row.appendChild(nameDiv);
+            row.appendChild(scoreDiv);
+            row.appendChild(timeDiv);
+            row.appendChild(shipDiv);
             leaderboardTable.appendChild(row);
         });
     }

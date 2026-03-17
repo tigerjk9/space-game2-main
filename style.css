@@ -201,34 +201,6 @@ body {
     color: rgba(255, 255, 255, 0.9);
 }
 
-#shopButton::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 0;
-    height: 0;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.2);
-    transform: translate(-50%, -50%);
-    transition: width 0.6s, height 0.6s;
-}
-
-#shopButton:hover::before {
-    width: 300px;
-    height: 300px;
-}
-
-#shopButton:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 8px 30px rgba(102, 126, 234, 0.7), inset 0 0 15px rgba(255, 255, 255, 0.2);
-    border-color: rgba(102, 126, 234, 0.8);
-}
-
-#shopButton:active {
-    transform: translateY(-1px);
-}
-
 /* 시작 화면 */
 #startScreen {
     position: absolute;
@@ -718,48 +690,6 @@ body {
     box-shadow: 0 0 30px rgba(255, 170, 0, 0.6);
 }
 
-.ship-preview {
-    width: 100%;
-    height: 150px;
-    background: rgba(0, 0, 0, 0.5);
-    border-radius: 10px;
-    margin-bottom: 20px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    position: relative;
-    overflow: hidden;
-}
-
-.ship-preview::before {
-    content: '';
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle at center, transparent 30%, rgba(0, 0, 0, 0.8) 100%);
-}
-
-/* 우주선 미리보기 애니메이션 */
-.red-ship {
-    background: radial-gradient(circle, #ff0000 0%, #990000 50%, transparent 70%);
-    animation: shipGlow 2s infinite ease-in-out;
-}
-
-.blue-ship {
-    background: radial-gradient(circle, #0088ff 0%, #0055aa 50%, transparent 70%);
-    animation: shipGlow 2s infinite ease-in-out;
-}
-
-.black-ship {
-    background: radial-gradient(circle, #ff0000 0%, #000000 50%, transparent 70%);
-    animation: shipGlow 2s infinite ease-in-out;
-}
-
-@keyframes shipGlow {
-    0%, 100% { box-shadow: 0 0 20px currentColor; }
-    50% { box-shadow: 0 0 40px currentColor; }
-}
-
 .ship-card h3 {
     color: white;
     font-size: 24px;
@@ -894,52 +824,6 @@ body {
     50% {
         filter: drop-shadow(0 0 40px rgba(168, 85, 247, 0.8));
     }
-}
-
-/* UI 패널 재디자인 */
-.ui-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 15px;
-    background: linear-gradient(135deg, rgba(10, 20, 60, 0.9) 0%, rgba(5, 10, 30, 0.9) 100%);
-    border: 2px solid rgba(0, 212, 255, 0.3);
-    border-radius: 20px;
-    box-shadow: 0 0 30px rgba(0, 212, 255, 0.4), inset 0 0 20px rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(15px);
-}
-
-.ui-row {
-    display: flex;
-    gap: 12px;
-}
-
-.ui-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    background: rgba(0, 0, 0, 0.4);
-    border: 1px solid rgba(100, 150, 255, 0.3);
-    border-radius: 12px;
-    font-size: 16px;
-    font-weight: 600;
-    transition: all 0.3s ease;
-}
-
-.ui-item:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 15px rgba(0, 212, 255, 0.5);
-    border-color: rgba(0, 212, 255, 0.6);
-}
-
-.ui-label {
-    font-size: 20px;
-}
-
-.ui-value {
-    font-family: 'Courier New', monospace;
-    letter-spacing: 1px;
 }
 
 /* ========== 게임 컨트롤 버튼 (중앙 정렬) ========== */
@@ -1441,85 +1325,6 @@ body {
     text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
 }
 
-.victory-score {
-    background: linear-gradient(135deg, rgba(255, 215, 0, 0.2), rgba(255, 165, 0, 0.2));
-    padding: 30px;
-    border-radius: 20px;
-    margin-bottom: 40px;
-    border: 2px solid rgba(255, 215, 0, 0.5);
-}
-
-.score-label {
-    font-family: "Pretendard Variable", Pretendard, sans-serif;
-    font-size: 20px;
-    color: #ffd700;
-    margin-bottom: 15px;
-    font-weight: 600;
-}
-
-.score-value {
-    font-family: "Pretendard Variable", Pretendard, sans-serif;
-    font-size: 64px;
-    font-weight: 900;
-    color: #ffd700;
-    text-shadow: 0 0 20px rgba(255, 215, 0, 1),
-                 0 0 40px rgba(255, 215, 0, 0.8);
-    animation: scoreFloat 2s ease-in-out infinite;
-}
-
-@keyframes scoreFloat {
-    0%, 100% {
-        transform: translateY(0);
-    }
-    50% {
-        transform: translateY(-10px);
-    }
-}
-
-.victory-buttons {
-    display: flex;
-    gap: 20px;
-    justify-content: center;
-    align-items: center;
-    margin: 0 auto;
-}
-
-.victory-btn {
-    font-family: "Pretendard Variable", Pretendard, sans-serif;
-    padding: 15px 40px;
-    font-size: 18px;
-    font-weight: 700;
-    border-radius: 15px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    border: 3px solid;
-    letter-spacing: 1px;
-}
-
-.victory-btn.home-btn {
-    background: linear-gradient(135deg, rgba(168, 85, 247, 0.4), rgba(139, 92, 246, 0.4));
-    border-color: #a855f7;
-    color: #ffffff;
-}
-
-.victory-btn.home-btn:hover {
-    background: linear-gradient(135deg, rgba(168, 85, 247, 0.6), rgba(139, 92, 246, 0.6));
-    box-shadow: 0 0 30px rgba(168, 85, 247, 0.8);
-    transform: scale(1.05);
-}
-
-.victory-btn.restart-btn {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.4), rgba(220, 38, 38, 0.4));
-    border-color: #ef4444;
-    color: #ffffff;
-}
-
-.victory-btn.restart-btn:hover {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.6), rgba(220, 38, 38, 0.6));
-    box-shadow: 0 0 30px rgba(239, 68, 68, 0.8);
-    transform: scale(1.05);
-}
-
 /* 카운트다운 오버레이 */
 #countdownOverlay {
     position: fixed;
@@ -1639,15 +1444,6 @@ body {
     font-size: 24px;
     color: rgba(0, 212, 255, 0.9);
     text-shadow: 0 0 20px rgba(0, 212, 255, 0.6);
-}
-
-@keyframes scaleIn {
-    from {
-        transform: translate(-50%, -50%) scale(0.5);
-    }
-    to {
-        transform: translate(-50%, -50%) scale(1);
-    }
 }
 
 /* Footer */

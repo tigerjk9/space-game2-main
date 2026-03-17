@@ -241,18 +241,18 @@
     transform: scale(1.05) translateY(-2px);
 }
 
-.home-modal-btn {
+.victory-modal .home-modal-btn {
     background: linear-gradient(135deg, #6a11cb, #2575fc);
     border: 2px solid #2575fc;
     box-shadow: 0 0 15px rgba(37, 117, 252, 0.4);
 }
 
-.home-modal-btn:hover {
+.victory-modal .home-modal-btn:hover {
     box-shadow: 0 0 30px rgba(37, 117, 252, 0.8);
     transform: scale(1.05) translateY(-2px);
 }
 
-.modal-buttons {
+.victory-modal .modal-buttons {
     display: flex;
     gap: 15px;
     flex-wrap: wrap;
@@ -260,7 +260,7 @@
     margin-top: 10px;
 }
 
-.modal-btn {
+.victory-modal .modal-btn {
     flex: 1;
     min-width: 140px;
     padding: 16px 24px;
