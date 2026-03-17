@@ -67,6 +67,9 @@ let ownedShips = ['red']; // 보유 우주선 (게임 시작 시 항상 red만)
 let typingIntervals = [];
 let currentStoryTimeout = null;
 
+// UI 요소 캐시 (매 프레임 DOM 쿼리 방지)
+let uiCache = null;
+
 // 개발자 모드 변수 (window 객체에 할당하여 안전하게 사용)
 window.godMode = false;
 window.invincibleMode = false;
@@ -2157,10 +2160,9 @@ function spawnEnemy() {
 
 // 적 이동 및 공격
 function updateEnemies() {
-    enemies.forEach((enemy, index) => {
+    enemies = enemies.filter(enemy => {
         // 적 타입에 따른 이동
         if (enemy.type === 'straight') {
-            // 직선형: 플레이어를 향해 천천히 이동
             const dx = player.x - enemy.x;
             const dy = player.y - enemy.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
@@ -2168,17 +2170,15 @@ function updateEnemies() {
             enemy.x += (dx / distance) * enemy.speed * enemySpeedMultiplier * 0.3;
             enemy.y += enemy.speed * enemySpeedMultiplier;
         } else if (enemy.type === 'diagonal') {
-            // 사선형: 대각선으로 이동
             enemy.x += enemy.horizontalSpeed * enemy.speed * enemySpeedMultiplier * 0.5;
             enemy.y += enemy.speed * enemySpeedMultiplier;
 
-            // 화면 가장자리에 닿으면 방향 반전
             if (enemy.x < 20 || enemy.x > canvas.width - 20) {
                 enemy.horizontalSpeed *= -1;
             }
         }
-        
-        // 적 발사 (빈도 0.8배 = 0.02 * 0.8 = 0.016)
+
+        // 적 발사
         enemy.shootTimer++;
         if (enemy.shootTimer > 60 && Math.random() < 0.016) {
             enemyBullets.push({
@@ -2191,23 +2191,23 @@ function updateEnemies() {
             });
             enemy.shootTimer = 0;
         }
-        
+
         // 화면 밖으로 나간 적 제거
         if (enemy.y > canvas.height + 50 || enemy.x < -50 || enemy.x > canvas.width + 50) {
-            enemies.splice(index, 1);
+            return false;
         }
-        
+
         // 플레이어와 충돌 체크
         if (checkCollision(player, enemy)) {
-            // 갓모드/무적 모드 체크 (안전한 방식)
             const isGodMode = window.godMode || false;
             const isInvincible = window.invincibleMode || false;
-            
             if (!isGodMode && !isInvincible) {
-                onPlayerDamage(20); // 올바른 피격 처리 (무적 시스템 포함)
+                onPlayerDamage(20);
             }
-            enemies.splice(index, 1);
+            return false;
         }
+
+        return true;
     });
 }
 
@@ -2461,21 +2461,21 @@ function drawBullets() {
 
 // UI 업데이트
 function updateUI() {
-    // 갓모드 체크 (안전한 방식)
-    try {
-        if (window.godMode && health < 9999) {
-            health = 9999;
-        }
-    } catch (e) {
-        // godMode 미정의 시 무시
+    if (window.godMode && health < 9999) {
+        health = 9999;
     }
-    
-    // 새로운 UI 구조에 맞게 업데이트
-    const scoreValue = document.querySelector('#score .stat-value');
-    const healthValue = document.querySelector('#health .stat-value');
-    const bombsValue = document.querySelector('#bombs .stat-value');
-    const coinsValue = document.querySelector('#coins .stat-value');
-    const stageNumber = document.querySelector('#stageNumber');
+
+    // DOM 요소 최초 1회 캐싱 (매 프레임 querySelector 방지)
+    if (!uiCache) {
+        uiCache = {
+            scoreValue: document.querySelector('#score .stat-value'),
+            healthValue: document.querySelector('#health .stat-value'),
+            bombsValue: document.querySelector('#bombs .stat-value'),
+            coinsValue: document.querySelector('#coins .stat-value'),
+            stageNumber: document.querySelector('#stageNumber')
+        };
+    }
+    const { scoreValue, healthValue, bombsValue, coinsValue, stageNumber } = uiCache;
     
     // 200점마다 5코인 지급 (수정된 로직)
     const currentTier = Math.floor(score / 200);
@@ -4305,7 +4305,6 @@ function downloadHeroBadge() {
         localStorage.setItem('lastPlayerName', playerName);
     }
     
-    console.log(`[영웅 훈장] 생성 중... 이름: ${playerName}`);
     
     // Canvas 생성 (더 큰 사이즈로 고해상도)
     const canvas = document.createElement('canvas');
@@ -4455,13 +4454,17 @@ function downloadHeroBadge() {
     
     // 이미지 다운로드
     canvas.toBlob(function(blob) {
+        if (!blob) {
+            alert('훈장 이미지 생성에 실패했습니다. 브라우저 설정을 확인해주세요.');
+            return;
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.download = `영웅훈장_${playerName}_${date.replace(/\./g, '-')}.png`;
         link.href = url;
         link.click();
         URL.revokeObjectURL(url);
-        
+
         alert(`🎖️ ${playerName}님의 영웅 훈장이 다운로드되었습니다!`);
     });
 }
