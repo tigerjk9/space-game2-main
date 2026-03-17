@@ -1,0 +1,57 @@
+{
+  "project": "NEBULA STRIKER - Quality 100pt Verification Sprint",
+  "status": "completed",
+  "stories": [
+    {
+      "id": "QV-001",
+      "title": "Remove unused global variables",
+      "passes": true,
+      "acceptanceCriteria": [
+        "currentBGM global variable removed from game.js (was declared null, never assigned)",
+        "bgMusicGain global variable removed from game.js (was declared null, BGM is disabled stub)",
+        "pauseCountdown global variable removed from game.js (declared 3, never read anywhere)"
+      ]
+    },
+    {
+      "id": "QV-002",
+      "title": "Fix spawnEnemies terminal command - add upper bound",
+      "passes": true,
+      "acceptanceCriteria": [
+        "spawnEnemies() in game.js caps input at 50 (or similar reasonable max) to prevent tab crash",
+        "Attempting spawnEnemies(99999) via terminal shows an error/warning instead of hanging",
+        "Normal usage spawnEnemies(5) still works correctly"
+      ]
+    },
+    {
+      "id": "QV-003",
+      "title": "Fix empty subtitle element and duplicate CSS rule",
+      "passes": true,
+      "acceptanceCriteria": [
+        "Empty <p class='subtitle'></p> element removed from index.html (or given actual content)",
+        "The duplicate .subtitle CSS rule in style.css is consolidated to a single definition",
+        "No phantom vertical gap on the start screen title area"
+      ]
+    },
+    {
+      "id": "QV-004",
+      "title": "Fix uiCache stale reference on game reset",
+      "passes": true,
+      "acceptanceCriteria": [
+        "uiCache = null is called in goToHome() so DOM refs are re-queried after reset",
+        "uiCache = null is called in restartGame() so DOM refs are re-queried after restart",
+        "uiCache = null is called in actuallyStartGame() for consistency"
+      ]
+    },
+    {
+      "id": "QV-005",
+      "title": "Fix toggleMusic() stub and stageDisplay visibility",
+      "passes": true,
+      "acceptanceCriteria": [
+        "toggleMusic() terminal command message updated to clearly state 'BGM 파일 미포함 - 음악 기능 비활성화'",
+        "#stageDisplay element gets class 'hidden' added to it in index.html (default hidden)",
+        "stageDisplay is shown (.classList.remove('hidden')) when actuallyStartGame() starts",
+        "stageDisplay is hidden (.classList.add('hidden')) when goToHome() and gameOver() run"
+      ]
+    }
+  ]
+}

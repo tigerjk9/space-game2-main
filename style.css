@@ -230,14 +230,6 @@ body {
     font-weight: 900;
 }
 
-.subtitle {
-    font-size: 16px;
-    color: rgba(168, 85, 247, 0.9);
-    text-shadow: 0 0 15px rgba(168, 85, 247, 0.6);
-    margin-bottom: 15px;
-    letter-spacing: 1px;
-}
-
 @keyframes titleGlow {
     0%, 100% { 
         text-shadow: 0 0 30px #00d4ff, 0 0 50px rgba(0, 212, 255, 0.5);

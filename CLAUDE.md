@@ -20,12 +20,12 @@ There are no tests, no linting, no package scripts. The `package-lock.json` has 
 
 Single-page HTML5 canvas game. No frameworks, no bundler, no transpilation.
 
-**Entry point**: `index.html` loads `game.js` then `game-improvements.js` via `<script>` tags at the bottom of `<body>`.
+**Entry point**: `index.html` loads only `game.js` via `<script>` tag at the bottom of `<body>`.
 
 **File roles**:
-- `game.js` (~4835 lines) — all core game logic: state variables, rendering, physics, AI, audio, shop, leaderboard
-- `game-improvements.js` (~116 lines) — overflow functions that extend `game.js`: `useBomb()`, `togglePause()`, `advanceStage()`
-- `style.css` (~2052 lines) — all game UI styles
+- `game.js` (~4840 lines) — all core game logic: state variables, rendering, physics, AI, audio, shop, leaderboard
+- `game-improvements.js` — stub file only (comment note); not loaded by index.html; all functions live in game.js
+- `style.css` (~2020 lines) — all game UI styles
 - `leaderboard-styles.css` — leaderboard overlay styles
 - `index.html` — canvas + all UI panels pre-declared as hidden `<div>` elements, shown/hidden by JS
 

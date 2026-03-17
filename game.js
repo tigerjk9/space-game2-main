@@ -55,7 +55,6 @@ let enemySpawnInterval = 800; // 기본 800ms마다 적 생성
 
 // 일시정지 시스템
 let gamePaused = false;
-let pauseCountdown = 3; // 일시정지 후 재시작 카운트다운
 
 // 코인 및 상점 시스템
 let coins = 0; // 게임 시작 시 항상 0
@@ -96,7 +95,6 @@ let audioFiles = {
     }
 };
 
-let currentBGM = null; // 현재 재생 중인 배경음악
 
 // 오디오 초기화
 function initAudio() {
@@ -132,7 +130,6 @@ function initAudio() {
 
 // 배경 음악 (Web Audio API로 생성)
 let bgMusicSource = null;
-let bgMusicGain = null;
 
 // 배경음악 재생 (비활성화됨)
 function startBackgroundMusic(type = 'gameplay') {
@@ -2512,8 +2509,11 @@ function gameOver() {
     
     // 보스 상태 UI 숨김
     hideBossStatus();
-    
-    
+
+    // 스테이지 표시 UI 숨김
+    const stageDisplayGameOver = document.getElementById('stageDisplay');
+    if (stageDisplayGameOver) stageDisplayGameOver.classList.add('hidden');
+
     // 게임 오버 화면 표시
     document.getElementById('gameOver').classList.remove('hidden');
     document.getElementById('finalScore').textContent = score;
@@ -2534,6 +2534,7 @@ function startGame(selectedDifficulty) {
 
 // 실제 게임 시작 (스토리 후)
 function actuallyStartGame() {
+    uiCache = null;
     gameActive = true;
     gameStarted = true;
     gameStartTime = Date.now();
@@ -2596,7 +2597,11 @@ function actuallyStartGame() {
     if (gameControls) {
         gameControls.classList.add('active');
     }
-    
+
+    // 스테이지 표시 UI 보이기
+    const stageDisplayEl = document.getElementById('stageDisplay');
+    if (stageDisplayEl) stageDisplayEl.classList.remove('hidden');
+
     // 오디오 초기화 및 배경음악 시작
     initAudio();
     startBackgroundMusic();
@@ -2629,6 +2634,7 @@ function showVictoryScreen() {
 
 // 처음으로 돌아가기
 function goToHome() {
+    uiCache = null;
     // 게임 정지
     gameActive = false;
     gameStarted = false;
@@ -2698,6 +2704,10 @@ function goToHome() {
     // 일시정지 상태 해제
     gamePaused = false;
     
+    // 스테이지 표시 UI 숨김
+    const stageDisplayHome = document.getElementById('stageDisplay');
+    if (stageDisplayHome) stageDisplayHome.classList.add('hidden');
+
     // 모든 오버레이 숨기기
     document.getElementById('pauseOverlay').classList.add('hidden');
     const gameOverScreen = document.getElementById('gameOver');
@@ -2771,6 +2781,7 @@ function startRestartCountdown() {
 
 // 게임 재시작
 function restartGame() {
+    uiCache = null;
     gameActive = true;
     gameStarted = true;
     gameStartTime = Date.now();
@@ -3809,6 +3820,10 @@ function spawnEnemies(count) {
         addTerminalLine('올바른 숫자를 입력하세요. (양수)', 'terminalError');
         return;
     }
+    if (spawnCount > 50) {
+        addTerminalLine('최대 50개까지만 생성할 수 있습니다. (탭 충돌 방지)', 'terminalError');
+        return;
+    }
     for (let i = 0; i < spawnCount; i++) {
         const enemyType = Math.random() < 0.5 ? 'straight' : 'diagonal';
         
@@ -3870,7 +3885,7 @@ function toggleInvincible(duration) {
 
 // 배경음악 토글 (비활성화됨)
 function toggleMusic() {
-    addTerminalLine('배경음악이 비활성화되어 있습니다.', 'terminalInfo');
+    addTerminalLine('BGM 파일 미포함 - 음악 기능 비활성화', 'terminalInfo');
 }
 
 // 갓모드 및 무적 모드는 원본 updateEnemies 함수 내부에서 처리됨

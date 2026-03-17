@@ -1,0 +1,81 @@
+# NEBULA STRIKER - Ralph Mode Progress
+
+## Session: 2026-03-18 — ALL SPRINTS COMPLETED
+
+---
+
+## Sprint 1 — All 6 Stories PASSED (30/30 acceptance criteria)
+
+### US-001: Critical gameplay bugs (7 criteria)
+- star.brightness added to createStars() — drawStars() now renders correct opacity
+- enemySpeedMultiplier applied in updateEnemies() (both straight/diagonal movement)
+- Boss body contact now respects godMode/invincibleMode flags
+- goToHome() getElementById fixed: 'gameOver' (was 'gameOverScreen')
+- showVictoryScreen() shows actual coins var (was recalculating from score)
+- showStatus() boosterCooldown ReferenceError fixed → shows boosterGauge%
+- updateHealthItems and updatePowerUps converted from forEach+splice to filter()
+
+### US-002: XSS + localStorage error handling (3 criteria)
+- showLeaderboard() entry.name via textContent (not innerHTML) — prevents stored XSS
+- Both savePlayerName() and showLeaderboard() wrap JSON.parse in try/catch
+
+### US-003: Hot-path console.log removal (6 criteria)
+- Removed 30+ debug logs from: shoot(), updateBullets(), checkBossBulletCollision(),
+  initGame() difficulty loop, updateUI() coin debug, goToHome(), startGame(),
+  actuallyStartGame(), restartGame(), spawnBoss(), createSatellite(), showStoryIntro()
+- Kept: welcome messages, dev mode activation messages, hero badge log
+- index.html inline debug script fully removed
+
+### US-004: Dead code cleanup (6 criteria)
+- startBackgroundMusic() body replaced with comment (was ~120 lines of unreachable oscillator code)
+- stopBackgroundMusic() body replaced with comment (was ~45 lines unreachable)
+- saveToLeaderboard() alias removed
+- bossShoot() dead function removed
+- game-improvements.js content replaced with comment note
+- <audio id="bgMusic"> element causing 404 removed from index.html
+
+### US-005: Shop pause state (2 criteria)
+- toggleShop() now uses gamePaused=true/false instead of gameActive=false/true
+- Prevents game logic running while shop is open without showing pause overlay
+
+### US-006: CSS cleanup (6 criteria)
+- 27 unused CSS rule blocks removed from style.css
+- leaderboard-styles.css duplicate selectors scoped to .victory-modal
+
+---
+
+## Sprint 2 — Performance + Metadata (committed separately)
+- enemies array converted to filter() in updateEnemies
+- uiCache introduced for DOM query caching in updateUI()
+- downloadHeroBadge() null guard for toBlob
+- OG/Twitter meta tags updated to absolute URLs
+- game-improvements.js removed from index.html script loading
+
+---
+
+## Sprint 3 (QV) — All 5 Stories PASSED (15/15 acceptance criteria)
+
+### QV-001: Remove unused global variables
+- currentBGM (line 99) removed — was declared null, never assigned
+- bgMusicGain (line 135) removed — was declared null, BGM is disabled stub
+- pauseCountdown (line 58) removed — was declared 3, never read anywhere
+
+### QV-002: spawnEnemies upper bound
+- Added guard: if (spawnCount > 50) return with error message
+- Prevents tab crash from spawnEnemies(99999) style abuse
+
+### QV-003: Empty subtitle + duplicate CSS
+- Empty <p class="subtitle"></p> removed from index.html
+- Duplicate .subtitle rule (line 233, 16px) removed from style.css
+- Single canonical .subtitle rule (line 803, 20px) retained
+
+### QV-004: uiCache stale reference fix
+- uiCache = null added at top of goToHome()
+- uiCache = null added at top of restartGame()
+- uiCache = null added at top of actuallyStartGame()
+
+### QV-005: toggleMusic message + stageDisplay visibility
+- toggleMusic() message updated: 'BGM 파일 미포함 - 음악 기능 비활성화'
+- #stageDisplay gets class="hidden" by default in index.html
+- stageDisplay.classList.remove('hidden') in actuallyStartGame()
+- stageDisplay.classList.add('hidden') in gameOver() and goToHome()
