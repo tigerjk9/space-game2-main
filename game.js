@@ -2199,6 +2199,54 @@ function updateEnemies() {
     });
 }
 
+// 보스 처치 처리 (총알/폭탄 공통) - 같은 보스에 대해 한 번만 실행
+function onBossDefeated(boss) {
+    if (!boss || boss.defeated || boss !== currentBoss) return;
+    boss.defeated = true;
+    
+    const bossScore = 500 * (boss.stage || 1);
+    score += bossScore;
+    
+    createExplosion(boss.x + boss.width / 2, boss.y + boss.height / 2, boss.width);
+    playExplosionSound();
+    addTerminalLine && addTerminalLine(`💥 보스 처치! ${boss.name} +${bossScore}점`, 'terminalSuccess');
+    
+    // 보스 상태 UI 숨기기
+    hideBossStatus();
+    
+    currentBoss = null;
+    bossActive = false;
+    normalEnemiesDisabled = false;
+    
+    // 최종 보스 처치 시 게임 승리
+    if (boss.isFinalBoss) {
+        triggerFinalBossDefeatEffect(); // 극적 효과 후 승리 화면 표시
+        return;
+    }
+    
+    // 다음 스테이지로
+    currentStage = boss.stage + 1;
+    
+    // 스테이지 시작 점수 리셋 (새 스테이지에서 다시 점수 축적)
+    stageStartScore = score;
+    stageStartTime = Date.now(); // 새 스테이지 시작 시간 기록
+    
+    // 폭탄 3개로 리셋
+    bombs = 3;
+    
+    // 스테이지별 난이도 증가 적용
+    applyStageDifficulty();
+    
+    // UI 즉시 업데이트
+    const stageNumberElement = document.querySelector('#stageNumber');
+    if (stageNumberElement) {
+        stageNumberElement.textContent = currentStage;
+    }
+    
+    addTerminalLine && addTerminalLine(`🎊 스테이지 ${currentStage} 시작!`, 'terminalSuccess');
+    updateUI(); // 스테이지 번호 업데이트
+}
+
 // 총알 업데이트
 function updateBullets() {
     // 플레이어 총알 (역순으로 순회하여 splice 문제 방지)
@@ -2238,53 +2286,7 @@ function updateBullets() {
         
         // 보스 처치 체크
         if (bulletRemoved && currentBoss && currentBoss.health <= 0) {
-            const bossScore = 500 * (currentBoss.stage || 1);
-            score += bossScore;
-            
-            createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, currentBoss.width);
-            playExplosionSound();
-            addTerminalLine && addTerminalLine(`💥 보스 처치! ${currentBoss.name} +${bossScore}점`, 'terminalSuccess');
-            
-            // 보스 상태 UI 숨기기
-            hideBossStatus();
-            
-            // 최종 보스 처치 시 게임 승리
-            if (currentBoss.isFinalBoss) {
-                currentBoss = null;
-                bossActive = false;
-                normalEnemiesDisabled = false;
-                triggerFinalBossDefeatEffect(); // 극적 효과 후 승리 화면 표시
-            } else {
-                // 다음 스테이지로
-                const defeatedStage = currentBoss.stage;
-                
-                currentBoss = null;
-                bossActive = false;
-                normalEnemiesDisabled = false;
-                
-                // 스테이지 증가
-                currentStage = defeatedStage + 1;
-                
-                // 스테이지 시작 점수 리셋 (새 스테이지에서 다시 점수 축적)
-                stageStartScore = score;
-                stageStartTime = Date.now(); // 새 스테이지 시작 시간 기록
-                
-                // 폭탄 3개로 리셋
-                bombs = 3;
-                
-                // 스테이지별 난이도 증가 적용
-                applyStageDifficulty();
-                
-                // UI 즉시 업데이트
-                const stageNumberElement = document.querySelector('#stageNumber');
-                if (stageNumberElement) {
-                    stageNumberElement.textContent = currentStage;
-                }
-                
-                addTerminalLine && addTerminalLine(`🎊 스테이지 ${currentStage} 시작!`, 'terminalSuccess');
-                updateUI(); // 스테이지 번호 업데이트
-            }
-            
+            onBossDefeated(currentBoss);
             continue;
         }
         
@@ -2952,13 +2954,7 @@ function useBomb() {
         createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, 80);
         
         if (currentBoss.health <= 0) {
-            const bossScore = 200;
-            score += bossScore;
-            createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, currentBoss.width);
-            addTerminalLine && addTerminalLine(`보스 처치! +${bossScore}점`, 'terminalSuccess');
-            currentBoss = null;
-            bossActive = false;
-            normalEnemiesDisabled = false;
+            onBossDefeated(currentBoss);
         }
     }
     
