@@ -21,6 +21,8 @@ let enemySpawnRate = 0.02; // 적 생성 확률
 let satellites = []; // 위성 배열
 let enemySpeedMultiplier = 1.0; // 적 속도 배율
 let gameStartTime = 0; // 게임 시작 시간
+let victoryPlayTime = null; // 승리 순간에 고정한 플레이 시간 (초)
+let leaderboardSaved = false; // 이번 게임에서 리더보드 등록 여부 (중복 저장 방지)
 
 // 플레이어 피격 피드백 시스템
 let playerInvulnerable = false; // 무적 상태
@@ -96,7 +98,18 @@ let audioFiles = {
 };
 
 
-// 오디오 초기화
+// 효과음 파일 경로 (파일이 있으면 자동 사용, 없으면 Web Audio 합성음으로 대체)
+const SFX_PATHS = {
+    shoot: 'assets/audio/sfx/shoot.mp3',
+    explosion: 'assets/audio/sfx/explosion.mp3',
+    powerup: 'assets/audio/sfx/powerup.mp3',
+    hit: 'assets/audio/sfx/hit.mp3',
+    victory: 'assets/audio/sfx/victory.mp3',
+    bomb: 'assets/audio/sfx/bomb.mp3'
+};
+let sfxFilesRequested = false;
+
+// 오디오 초기화 (효과음 파일은 한 번만 요청)
 function initAudio() {
     if (!audioContext) {
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -104,27 +117,40 @@ function initAudio() {
         masterGain.gain.value = 0.3;
         masterGain.connect(audioContext.destination);
     }
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    if (sfxFilesRequested) return;
+    sfxFilesRequested = true;
     
-    // HTML5 Audio 파일 로드 (효과음만)
+    // HTML5 Audio 파일 로드 (효과음만) - 로드 실패 시 null로 바꿔 합성음 폴백 사용
     try {
-        // 효과음
-        audioFiles.sfx.shoot = new Audio('assets/audio/sfx/shoot.mp3');
-        audioFiles.sfx.explosion = new Audio('assets/audio/sfx/explosion.mp3');
-        audioFiles.sfx.powerup = new Audio('assets/audio/sfx/powerup.mp3');
-        audioFiles.sfx.hit = new Audio('assets/audio/sfx/hit.mp3');
-        audioFiles.sfx.victory = new Audio('assets/audio/sfx/victory.mp3');
-        audioFiles.sfx.bomb = new Audio('assets/audio/sfx/bomb.mp3');
-        
-        // 효과음 설정
-        Object.values(audioFiles.sfx).forEach(audio => {
-            if (audio) {
-                audio.volume = 0.5;
-            }
+        Object.keys(SFX_PATHS).forEach(name => {
+            const audio = new Audio();
+            audio.preload = 'auto';
+            audio.volume = 0.5;
+            audio.addEventListener('error', () => { audioFiles.sfx[name] = null; }, { once: true });
+            audio.src = SFX_PATHS[name];
+            audioFiles.sfx[name] = audio;
         });
-        
-        console.log('✅ 효과음 파일 로드 시도');
     } catch (e) {
         console.log('⚠️ 오디오 파일 없음 - Web Audio API 사용');
+    }
+}
+
+// 효과음 파일 재생 시도: 재생을 시작했으면 true, 아니면 false (호출 측에서 합성음 사용)
+function tryPlaySfxFile(name, volume, fallback) {
+    const base = audioFiles.sfx[name];
+    // 아직 로드되지 않았거나 로드 실패한 파일은 사용하지 않음 (반복 요청 방지)
+    if (!base || base.readyState < 2) return false;
+    try {
+        const sound = base.cloneNode();
+        sound.volume = volume;
+        const playing = sound.play();
+        if (playing && playing.catch) {
+            playing.catch(() => { if (fallback) fallback(); });
+        }
+        return true;
+    } catch (e) {
+        return false;
     }
 }
 
@@ -144,17 +170,13 @@ function stopBackgroundMusic() {
 
 // 총 발사 효과음
 function playShootSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.shoot) {
-        try {
-            const sound = audioFiles.sfx.shoot.cloneNode();
-            sound.volume = 0.3;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('shoot', 0.3, synthShootSound)) return;
+    synthShootSound();
+}
+
+// 총 발사 합성음 (Web Audio API 폴백)
+function synthShootSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -178,17 +200,13 @@ function playShootSound() {
 
 // 폭발 효과음
 function playExplosionSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.explosion) {
-        try {
-            const sound = audioFiles.sfx.explosion.cloneNode();
-            sound.volume = 0.4;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('explosion', 0.4, synthExplosionSound)) return;
+    synthExplosionSound();
+}
+
+// 폭발 합성음 (Web Audio API 폴백)
+function synthExplosionSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -237,17 +255,13 @@ function playExplosionSound() {
 
 // 아이템 획득 효과음
 function playItemSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.powerup) {
-        try {
-            const sound = audioFiles.sfx.powerup.cloneNode();
-            sound.volume = 0.5;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('powerup', 0.5, synthItemSound)) return;
+    synthItemSound();
+}
+
+// 아이템 획득 합성음 (Web Audio API 폴백)
+function synthItemSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -280,40 +294,19 @@ function playItemSound() {
 // 플레이어 우주선
 // 폭탄 효과음
 function playBombSound() {
-    if (audioFiles.sfx.bomb) {
-        try {
-            const sound = audioFiles.sfx.bomb.cloneNode();
-            sound.volume = 0.6;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('bomb', 0.6, synthExplosionSound)) return;
     // 폭발음으로 대체
     playExplosionSound();
 }
 
 // 승리 효과음
 function playVictorySound() {
-    if (audioFiles.sfx.victory) {
-        try {
-            const sound = audioFiles.sfx.victory.cloneNode();
-            sound.volume = 0.6;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('victory', 0.6, null)) return;
 }
 
 // 피격 효과음
 function playHitSound() {
-    if (audioFiles.sfx.hit) {
-        try {
-            const sound = audioFiles.sfx.hit.cloneNode();
-            sound.volume = 0.4;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('hit', 0.4, synthExplosionSound)) return;
     // 폭발음으로 대체
     playExplosionSound();
 }
@@ -980,8 +973,17 @@ function drawPlanets() {
     });
 }
 
+// 입력창(이름 입력, 개발자 콘솔 등)에 타이핑 중인지 확인
+function isTypingTarget(target) {
+    if (!target || !target.closest) return false;
+    return !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+}
+
 // 키보드 이벤트
 document.addEventListener('keydown', (e) => {
+    // 입력창에 타이핑 중이면 게임 조작 무시
+    if (isTypingTarget(e.target)) return;
+    
     // 화살표 키만 지원
     if (e.key === 'ArrowUp') keys['w'] = true;
     if (e.key === 'ArrowDown') keys['s'] = true;
@@ -1011,9 +1013,9 @@ document.addEventListener('keydown', (e) => {
         togglePause();
     }
     
-    // R키로 재시작
+    // R키로 재시작 (확인 모달을 거침)
     if ((e.key === 'r' || e.key === 'R') && gameActive) {
-        restartGame();
+        confirmRestart();
     }
 });
 
@@ -2208,6 +2210,54 @@ function updateEnemies() {
     });
 }
 
+// 보스 처치 처리 (총알/폭탄 공통) - 같은 보스에 대해 한 번만 실행
+function onBossDefeated(boss) {
+    if (!boss || boss.defeated || boss !== currentBoss) return;
+    boss.defeated = true;
+    
+    const bossScore = 500 * (boss.stage || 1);
+    score += bossScore;
+    
+    createExplosion(boss.x + boss.width / 2, boss.y + boss.height / 2, boss.width);
+    playExplosionSound();
+    addTerminalLine && addTerminalLine(`💥 보스 처치! ${boss.name} +${bossScore}점`, 'terminalSuccess');
+    
+    // 보스 상태 UI 숨기기
+    hideBossStatus();
+    
+    currentBoss = null;
+    bossActive = false;
+    normalEnemiesDisabled = false;
+    
+    // 최종 보스 처치 시 게임 승리
+    if (boss.isFinalBoss) {
+        triggerFinalBossDefeatEffect(); // 극적 효과 후 승리 화면 표시
+        return;
+    }
+    
+    // 다음 스테이지로
+    currentStage = boss.stage + 1;
+    
+    // 스테이지 시작 점수 리셋 (새 스테이지에서 다시 점수 축적)
+    stageStartScore = score;
+    stageStartTime = Date.now(); // 새 스테이지 시작 시간 기록
+    
+    // 폭탄 3개로 리셋
+    bombs = 3;
+    
+    // 스테이지별 난이도 증가 적용
+    applyStageDifficulty();
+    
+    // UI 즉시 업데이트
+    const stageNumberElement = document.querySelector('#stageNumber');
+    if (stageNumberElement) {
+        stageNumberElement.textContent = currentStage;
+    }
+    
+    addTerminalLine && addTerminalLine(`🎊 스테이지 ${currentStage} 시작!`, 'terminalSuccess');
+    updateUI(); // 스테이지 번호 업데이트
+}
+
 // 총알 업데이트
 function updateBullets() {
     // 플레이어 총알 (역순으로 순회하여 splice 문제 방지)
@@ -2247,53 +2297,7 @@ function updateBullets() {
         
         // 보스 처치 체크
         if (bulletRemoved && currentBoss && currentBoss.health <= 0) {
-            const bossScore = 500 * (currentBoss.stage || 1);
-            score += bossScore;
-            
-            createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, currentBoss.width);
-            playExplosionSound();
-            addTerminalLine && addTerminalLine(`💥 보스 처치! ${currentBoss.name} +${bossScore}점`, 'terminalSuccess');
-            
-            // 보스 상태 UI 숨기기
-            hideBossStatus();
-            
-            // 최종 보스 처치 시 게임 승리
-            if (currentBoss.isFinalBoss) {
-                currentBoss = null;
-                bossActive = false;
-                normalEnemiesDisabled = false;
-                triggerFinalBossDefeatEffect(); // 극적 효과 후 승리 화면 표시
-            } else {
-                // 다음 스테이지로
-                const defeatedStage = currentBoss.stage;
-                
-                currentBoss = null;
-                bossActive = false;
-                normalEnemiesDisabled = false;
-                
-                // 스테이지 증가
-                currentStage = defeatedStage + 1;
-                
-                // 스테이지 시작 점수 리셋 (새 스테이지에서 다시 점수 축적)
-                stageStartScore = score;
-                stageStartTime = Date.now(); // 새 스테이지 시작 시간 기록
-                
-                // 폭탄 3개로 리셋
-                bombs = 3;
-                
-                // 스테이지별 난이도 증가 적용
-                applyStageDifficulty();
-                
-                // UI 즉시 업데이트
-                const stageNumberElement = document.querySelector('#stageNumber');
-                if (stageNumberElement) {
-                    stageNumberElement.textContent = currentStage;
-                }
-                
-                addTerminalLine && addTerminalLine(`🎊 스테이지 ${currentStage} 시작!`, 'terminalSuccess');
-                updateUI(); // 스테이지 번호 업데이트
-            }
-            
+            onBossDefeated(currentBoss);
             continue;
         }
         
@@ -2535,6 +2539,9 @@ function startGame(selectedDifficulty) {
 // 실제 게임 시작 (스토리 후)
 function actuallyStartGame() {
     uiCache = null;
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     gameActive = true;
     gameStarted = true;
     gameStartTime = Date.now();
@@ -2626,6 +2633,7 @@ function showVictoryScreen() {
     // 최종 점수와 코인을 전역 변수에 저장 (모달에서 사용)
     window.victoryScore = score;
     window.victoryCoins = coins;
+    victoryPlayTime = Math.floor((Date.now() - gameStartTime) / 1000); // 플레이 시간 고정
     
     
     // 스토리 아웃트로 표시
@@ -2703,13 +2711,17 @@ function goToHome() {
     
     // 일시정지 상태 해제
     gamePaused = false;
+    cancelPauseResumeCountdown();
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     
     // 스테이지 표시 UI 숨김
     const stageDisplayHome = document.getElementById('stageDisplay');
     if (stageDisplayHome) stageDisplayHome.classList.add('hidden');
 
     // 모든 오버레이 숨기기
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
     const gameOverScreen = document.getElementById('gameOver');
     if (gameOverScreen) gameOverScreen.classList.add('hidden');
     document.getElementById('restartModal').classList.add('hidden');
@@ -2752,7 +2764,8 @@ function startRestartCountdown() {
     // 모든 모달 숨기기
     closeRestartModal();
     document.getElementById('victoryScreen').classList.add('hidden');
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
+    cancelPauseResumeCountdown();
     
     const countdownOverlay = document.getElementById('countdownOverlay');
     const countdownNumber = document.getElementById('countdownNumber');
@@ -2783,6 +2796,14 @@ function startRestartCountdown() {
 function restartGame() {
     uiCache = null;
     gameActive = true;
+    // 일시정지/전환 상태 초기화 (일시정지 중 재시작 시 멈춤 방지)
+    gamePaused = false;
+    stageTransitioning = false;
+    finalBossDefeatInProgress = false;
+    cancelPauseResumeCountdown();
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     gameStarted = true;
     gameStartTime = Date.now();
     score = 0;
@@ -2853,7 +2874,11 @@ function restartGame() {
     setDifficulty(difficulty);
     
     document.getElementById('gameOver').classList.add('hidden');
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
+    
+    // 스테이지 표시 UI 다시 보이기 (게임 오버 시 숨겨짐)
+    const stageDisplayRestart = document.getElementById('stageDisplay');
+    if (stageDisplayRestart) stageDisplayRestart.classList.remove('hidden');
     document.getElementById('victoryScreen').classList.add('hidden');
     document.getElementById('storyIntro').classList.add('hidden');
     document.getElementById('storyOutro').classList.add('hidden');
@@ -2961,13 +2986,7 @@ function useBomb() {
         createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, 80);
         
         if (currentBoss.health <= 0) {
-            const bossScore = 200;
-            score += bossScore;
-            createExplosion(currentBoss.x + currentBoss.width / 2, currentBoss.y + currentBoss.height / 2, currentBoss.width);
-            addTerminalLine && addTerminalLine(`보스 처치! +${bossScore}점`, 'terminalSuccess');
-            currentBoss = null;
-            bossActive = false;
-            normalEnemiesDisabled = false;
+            onBossDefeated(currentBoss);
         }
     }
     
@@ -3022,24 +3041,49 @@ function drawFloatingNumbers() {
     });
 }
 
+// 일시정지 화면 표시/숨김 + 일시정지 버튼 라벨 갱신
+let pauseResumeInterval = null;
+
+function setPauseOverlayVisible(visible) {
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    if (pauseOverlay) pauseOverlay.classList.toggle('hidden', !visible);
+    updatePauseButtonLabel(visible);
+}
+
+function updatePauseButtonLabel(paused) {
+    const pauseButton = document.getElementById('pauseButton');
+    if (!pauseButton) return;
+    const icon = pauseButton.querySelector('.btn-icon');
+    const text = pauseButton.querySelector('.btn-text');
+    if (icon) icon.textContent = paused ? '▶' : '⏸';
+    if (text) text.textContent = paused ? '계속하기' : '일시정지';
+}
+
+// 진행 중인 재개 카운트다운 취소
+function cancelPauseResumeCountdown() {
+    if (pauseResumeInterval) {
+        clearInterval(pauseResumeInterval);
+        pauseResumeInterval = null;
+    }
+}
+
 // 일시정지 토글
 function togglePause() {
     if (!gameActive) return;
+    // 재개 카운트다운 중이거나 상점이 열려 있으면 무시
+    if (pauseResumeInterval) return;
+    const shop = document.getElementById('shop');
+    if (shop && !shop.classList.contains('hidden')) return;
     
     gamePaused = !gamePaused;
-    
-    const pauseOverlay = document.getElementById('pauseOverlay');
-    if (gamePaused) {
-        pauseOverlay.style.display = 'flex';
-    } else {
-        pauseOverlay.style.display = 'none';
-    }
+    setPauseOverlayVisible(gamePaused);
 }
 
 // 일시정지에서 재시작 (카운트다운 포함)
 function resumeFromPause() {
+    if (pauseResumeInterval) return;
     const pauseOverlay = document.getElementById('pauseOverlay');
-    pauseOverlay.style.display = 'none';
+    pauseOverlay.classList.add('hidden');
     
     // 카운트다운 시작
     const countdownOverlay = document.getElementById('countdownOverlay');
@@ -3050,7 +3094,7 @@ function resumeFromPause() {
     let count = 3;
     countdownNumber.textContent = count;
     
-    const countInterval = setInterval(() => {
+    pauseResumeInterval = setInterval(() => {
         count--;
         if (count > 0) {
             countdownNumber.textContent = count;
@@ -3059,9 +3103,10 @@ function resumeFromPause() {
                 countdownNumber.style.animation = 'countdownPulse 1s ease-in-out';
             }, 10);
         } else {
-            clearInterval(countInterval);
+            cancelPauseResumeCountdown();
             countdownOverlay.classList.add('hidden');
             gamePaused = false;
+            updatePauseButtonLabel(false);
         }
     }, 1000);
 }
@@ -4168,8 +4213,26 @@ function animateNumber(element, start, end, duration) {
 
 // ========== 리더보드 시스템 ==========
 
+// 플레이 시간 (승리 시 고정된 값 우선)
+function getPlayTimeSeconds() {
+    if (victoryPlayTime !== null) return victoryPlayTime;
+    return Math.floor((Date.now() - gameStartTime) / 1000);
+}
+
+// 이름 저장 버튼을 처음 상태로 되돌리기 (새 게임 시작 시)
+function resetSaveNameButton() {
+    const saveBtn = document.querySelector('.name-input-section .save-btn');
+    if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 사용자 이름 저장';
+    }
+}
+
 // 사용자 이름 저장 (리더보드 등록 + localStorage 저장)
 function savePlayerName() {
+    // 한 게임에 한 번만 등록
+    if (leaderboardSaved) return;
+    
     const nameInput = document.getElementById('playerNameInput');
     const playerName = nameInput.value.trim();
     
@@ -4177,12 +4240,18 @@ function savePlayerName() {
         alert('이름을 입력해주세요!');
         return;
     }
+    leaderboardSaved = true;
+    const saveBtn = document.querySelector('.name-input-section .save-btn');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '✅ 저장 완료';
+    }
     
     // localStorage에 플레이어 이름 저장 (영웅 훈장용)
     localStorage.setItem('lastPlayerName', playerName);
     
-    // 플레이 시간 계산 (초 단위)
-    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    // 플레이 시간 (승리 순간에 고정된 값, 초 단위)
+    const playTime = getPlayTimeSeconds();
     const playTimeFormatted = formatTime(playTime);
     
     // 현재 우주선 이름
@@ -4421,7 +4490,7 @@ function downloadHeroBadge() {
     ctx.textAlign = 'left';
     
     const finalScore = score;
-    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    const playTime = getPlayTimeSeconds();
     const playTimeFormatted = formatTime(playTime);
     const shipNames = {
         'red': '레드 파이터',
