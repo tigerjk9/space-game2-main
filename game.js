@@ -21,6 +21,8 @@ let enemySpawnRate = 0.02; // 적 생성 확률
 let satellites = []; // 위성 배열
 let enemySpeedMultiplier = 1.0; // 적 속도 배율
 let gameStartTime = 0; // 게임 시작 시간
+let victoryPlayTime = null; // 승리 순간에 고정한 플레이 시간 (초)
+let leaderboardSaved = false; // 이번 게임에서 리더보드 등록 여부 (중복 저장 방지)
 
 // 플레이어 피격 피드백 시스템
 let playerInvulnerable = false; // 무적 상태
@@ -971,8 +973,17 @@ function drawPlanets() {
     });
 }
 
+// 입력창(이름 입력, 개발자 콘솔 등)에 타이핑 중인지 확인
+function isTypingTarget(target) {
+    if (!target || !target.closest) return false;
+    return !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+}
+
 // 키보드 이벤트
 document.addEventListener('keydown', (e) => {
+    // 입력창에 타이핑 중이면 게임 조작 무시
+    if (isTypingTarget(e.target)) return;
+    
     // 화살표 키만 지원
     if (e.key === 'ArrowUp') keys['w'] = true;
     if (e.key === 'ArrowDown') keys['s'] = true;
@@ -1002,9 +1013,9 @@ document.addEventListener('keydown', (e) => {
         togglePause();
     }
     
-    // R키로 재시작
+    // R키로 재시작 (확인 모달을 거침)
     if ((e.key === 'r' || e.key === 'R') && gameActive) {
-        restartGame();
+        confirmRestart();
     }
 });
 
@@ -2528,6 +2539,9 @@ function startGame(selectedDifficulty) {
 // 실제 게임 시작 (스토리 후)
 function actuallyStartGame() {
     uiCache = null;
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     gameActive = true;
     gameStarted = true;
     gameStartTime = Date.now();
@@ -2619,6 +2633,7 @@ function showVictoryScreen() {
     // 최종 점수와 코인을 전역 변수에 저장 (모달에서 사용)
     window.victoryScore = score;
     window.victoryCoins = coins;
+    victoryPlayTime = Math.floor((Date.now() - gameStartTime) / 1000); // 플레이 시간 고정
     
     
     // 스토리 아웃트로 표시
@@ -2696,13 +2711,17 @@ function goToHome() {
     
     // 일시정지 상태 해제
     gamePaused = false;
+    cancelPauseResumeCountdown();
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     
     // 스테이지 표시 UI 숨김
     const stageDisplayHome = document.getElementById('stageDisplay');
     if (stageDisplayHome) stageDisplayHome.classList.add('hidden');
 
     // 모든 오버레이 숨기기
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
     const gameOverScreen = document.getElementById('gameOver');
     if (gameOverScreen) gameOverScreen.classList.add('hidden');
     document.getElementById('restartModal').classList.add('hidden');
@@ -2745,7 +2764,8 @@ function startRestartCountdown() {
     // 모든 모달 숨기기
     closeRestartModal();
     document.getElementById('victoryScreen').classList.add('hidden');
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
+    cancelPauseResumeCountdown();
     
     const countdownOverlay = document.getElementById('countdownOverlay');
     const countdownNumber = document.getElementById('countdownNumber');
@@ -2776,6 +2796,14 @@ function startRestartCountdown() {
 function restartGame() {
     uiCache = null;
     gameActive = true;
+    // 일시정지/전환 상태 초기화 (일시정지 중 재시작 시 멈춤 방지)
+    gamePaused = false;
+    stageTransitioning = false;
+    finalBossDefeatInProgress = false;
+    cancelPauseResumeCountdown();
+    leaderboardSaved = false;
+    victoryPlayTime = null;
+    resetSaveNameButton();
     gameStarted = true;
     gameStartTime = Date.now();
     score = 0;
@@ -2846,7 +2874,11 @@ function restartGame() {
     setDifficulty(difficulty);
     
     document.getElementById('gameOver').classList.add('hidden');
-    document.getElementById('pauseOverlay').classList.add('hidden');
+    setPauseOverlayVisible(false);
+    
+    // 스테이지 표시 UI 다시 보이기 (게임 오버 시 숨겨짐)
+    const stageDisplayRestart = document.getElementById('stageDisplay');
+    if (stageDisplayRestart) stageDisplayRestart.classList.remove('hidden');
     document.getElementById('victoryScreen').classList.add('hidden');
     document.getElementById('storyIntro').classList.add('hidden');
     document.getElementById('storyOutro').classList.add('hidden');
@@ -3009,24 +3041,49 @@ function drawFloatingNumbers() {
     });
 }
 
+// 일시정지 화면 표시/숨김 + 일시정지 버튼 라벨 갱신
+let pauseResumeInterval = null;
+
+function setPauseOverlayVisible(visible) {
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    if (pauseOverlay) pauseOverlay.classList.toggle('hidden', !visible);
+    updatePauseButtonLabel(visible);
+}
+
+function updatePauseButtonLabel(paused) {
+    const pauseButton = document.getElementById('pauseButton');
+    if (!pauseButton) return;
+    const icon = pauseButton.querySelector('.btn-icon');
+    const text = pauseButton.querySelector('.btn-text');
+    if (icon) icon.textContent = paused ? '▶' : '⏸';
+    if (text) text.textContent = paused ? '계속하기' : '일시정지';
+}
+
+// 진행 중인 재개 카운트다운 취소
+function cancelPauseResumeCountdown() {
+    if (pauseResumeInterval) {
+        clearInterval(pauseResumeInterval);
+        pauseResumeInterval = null;
+    }
+}
+
 // 일시정지 토글
 function togglePause() {
     if (!gameActive) return;
+    // 재개 카운트다운 중이거나 상점이 열려 있으면 무시
+    if (pauseResumeInterval) return;
+    const shop = document.getElementById('shop');
+    if (shop && !shop.classList.contains('hidden')) return;
     
     gamePaused = !gamePaused;
-    
-    const pauseOverlay = document.getElementById('pauseOverlay');
-    if (gamePaused) {
-        pauseOverlay.style.display = 'flex';
-    } else {
-        pauseOverlay.style.display = 'none';
-    }
+    setPauseOverlayVisible(gamePaused);
 }
 
 // 일시정지에서 재시작 (카운트다운 포함)
 function resumeFromPause() {
+    if (pauseResumeInterval) return;
     const pauseOverlay = document.getElementById('pauseOverlay');
-    pauseOverlay.style.display = 'none';
+    pauseOverlay.classList.add('hidden');
     
     // 카운트다운 시작
     const countdownOverlay = document.getElementById('countdownOverlay');
@@ -3037,7 +3094,7 @@ function resumeFromPause() {
     let count = 3;
     countdownNumber.textContent = count;
     
-    const countInterval = setInterval(() => {
+    pauseResumeInterval = setInterval(() => {
         count--;
         if (count > 0) {
             countdownNumber.textContent = count;
@@ -3046,9 +3103,10 @@ function resumeFromPause() {
                 countdownNumber.style.animation = 'countdownPulse 1s ease-in-out';
             }, 10);
         } else {
-            clearInterval(countInterval);
+            cancelPauseResumeCountdown();
             countdownOverlay.classList.add('hidden');
             gamePaused = false;
+            updatePauseButtonLabel(false);
         }
     }, 1000);
 }
@@ -4155,8 +4213,26 @@ function animateNumber(element, start, end, duration) {
 
 // ========== 리더보드 시스템 ==========
 
+// 플레이 시간 (승리 시 고정된 값 우선)
+function getPlayTimeSeconds() {
+    if (victoryPlayTime !== null) return victoryPlayTime;
+    return Math.floor((Date.now() - gameStartTime) / 1000);
+}
+
+// 이름 저장 버튼을 처음 상태로 되돌리기 (새 게임 시작 시)
+function resetSaveNameButton() {
+    const saveBtn = document.querySelector('.name-input-section .save-btn');
+    if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 사용자 이름 저장';
+    }
+}
+
 // 사용자 이름 저장 (리더보드 등록 + localStorage 저장)
 function savePlayerName() {
+    // 한 게임에 한 번만 등록
+    if (leaderboardSaved) return;
+    
     const nameInput = document.getElementById('playerNameInput');
     const playerName = nameInput.value.trim();
     
@@ -4164,12 +4240,18 @@ function savePlayerName() {
         alert('이름을 입력해주세요!');
         return;
     }
+    leaderboardSaved = true;
+    const saveBtn = document.querySelector('.name-input-section .save-btn');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '✅ 저장 완료';
+    }
     
     // localStorage에 플레이어 이름 저장 (영웅 훈장용)
     localStorage.setItem('lastPlayerName', playerName);
     
-    // 플레이 시간 계산 (초 단위)
-    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    // 플레이 시간 (승리 순간에 고정된 값, 초 단위)
+    const playTime = getPlayTimeSeconds();
     const playTimeFormatted = formatTime(playTime);
     
     // 현재 우주선 이름
@@ -4408,7 +4490,7 @@ function downloadHeroBadge() {
     ctx.textAlign = 'left';
     
     const finalScore = score;
-    const playTime = Math.floor((Date.now() - gameStartTime) / 1000);
+    const playTime = getPlayTimeSeconds();
     const playTimeFormatted = formatTime(playTime);
     const shipNames = {
         'red': '레드 파이터',

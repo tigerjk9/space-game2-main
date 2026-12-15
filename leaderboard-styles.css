@@ -198,6 +198,13 @@
     box-shadow: 0 0 30px rgba(0, 255, 136, 0.8);
 }
 
+.save-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+    transform: none;
+    box-shadow: none;
+}
+
 .badge-btn {
     background: linear-gradient(135deg, #ff6600, #ff0066);
     border: 3px solid #ffd700;
@@ -239,6 +246,16 @@
 .leaderboard-btn:hover {
     box-shadow: 0 0 30px rgba(255, 215, 0, 0.8);
     transform: scale(1.05) translateY(-2px);
+}
+
+/* 게임 오버 화면의 리더보드 버튼 */
+#gameOver .leaderboard-btn {
+    margin-left: 10px;
+    background: linear-gradient(135deg, #ffd700, #ffaa00);
+}
+
+#gameOver .leaderboard-btn:hover {
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
 }
 
 .victory-modal .home-modal-btn {
