@@ -96,7 +96,18 @@ let audioFiles = {
 };
 
 
-// 오디오 초기화
+// 효과음 파일 경로 (파일이 있으면 자동 사용, 없으면 Web Audio 합성음으로 대체)
+const SFX_PATHS = {
+    shoot: 'assets/audio/sfx/shoot.mp3',
+    explosion: 'assets/audio/sfx/explosion.mp3',
+    powerup: 'assets/audio/sfx/powerup.mp3',
+    hit: 'assets/audio/sfx/hit.mp3',
+    victory: 'assets/audio/sfx/victory.mp3',
+    bomb: 'assets/audio/sfx/bomb.mp3'
+};
+let sfxFilesRequested = false;
+
+// 오디오 초기화 (효과음 파일은 한 번만 요청)
 function initAudio() {
     if (!audioContext) {
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -104,27 +115,40 @@ function initAudio() {
         masterGain.gain.value = 0.3;
         masterGain.connect(audioContext.destination);
     }
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    if (sfxFilesRequested) return;
+    sfxFilesRequested = true;
     
-    // HTML5 Audio 파일 로드 (효과음만)
+    // HTML5 Audio 파일 로드 (효과음만) - 로드 실패 시 null로 바꿔 합성음 폴백 사용
     try {
-        // 효과음
-        audioFiles.sfx.shoot = new Audio('assets/audio/sfx/shoot.mp3');
-        audioFiles.sfx.explosion = new Audio('assets/audio/sfx/explosion.mp3');
-        audioFiles.sfx.powerup = new Audio('assets/audio/sfx/powerup.mp3');
-        audioFiles.sfx.hit = new Audio('assets/audio/sfx/hit.mp3');
-        audioFiles.sfx.victory = new Audio('assets/audio/sfx/victory.mp3');
-        audioFiles.sfx.bomb = new Audio('assets/audio/sfx/bomb.mp3');
-        
-        // 효과음 설정
-        Object.values(audioFiles.sfx).forEach(audio => {
-            if (audio) {
-                audio.volume = 0.5;
-            }
+        Object.keys(SFX_PATHS).forEach(name => {
+            const audio = new Audio();
+            audio.preload = 'auto';
+            audio.volume = 0.5;
+            audio.addEventListener('error', () => { audioFiles.sfx[name] = null; }, { once: true });
+            audio.src = SFX_PATHS[name];
+            audioFiles.sfx[name] = audio;
         });
-        
-        console.log('✅ 효과음 파일 로드 시도');
     } catch (e) {
         console.log('⚠️ 오디오 파일 없음 - Web Audio API 사용');
+    }
+}
+
+// 효과음 파일 재생 시도: 재생을 시작했으면 true, 아니면 false (호출 측에서 합성음 사용)
+function tryPlaySfxFile(name, volume, fallback) {
+    const base = audioFiles.sfx[name];
+    // 아직 로드되지 않았거나 로드 실패한 파일은 사용하지 않음 (반복 요청 방지)
+    if (!base || base.readyState < 2) return false;
+    try {
+        const sound = base.cloneNode();
+        sound.volume = volume;
+        const playing = sound.play();
+        if (playing && playing.catch) {
+            playing.catch(() => { if (fallback) fallback(); });
+        }
+        return true;
+    } catch (e) {
+        return false;
     }
 }
 
@@ -144,17 +168,13 @@ function stopBackgroundMusic() {
 
 // 총 발사 효과음
 function playShootSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.shoot) {
-        try {
-            const sound = audioFiles.sfx.shoot.cloneNode();
-            sound.volume = 0.3;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('shoot', 0.3, synthShootSound)) return;
+    synthShootSound();
+}
+
+// 총 발사 합성음 (Web Audio API 폴백)
+function synthShootSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -178,17 +198,13 @@ function playShootSound() {
 
 // 폭발 효과음
 function playExplosionSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.explosion) {
-        try {
-            const sound = audioFiles.sfx.explosion.cloneNode();
-            sound.volume = 0.4;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('explosion', 0.4, synthExplosionSound)) return;
+    synthExplosionSound();
+}
+
+// 폭발 합성음 (Web Audio API 폴백)
+function synthExplosionSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -237,17 +253,13 @@ function playExplosionSound() {
 
 // 아이템 획득 효과음
 function playItemSound() {
-    // HTML5 Audio 파일이 있으면 사용
-    if (audioFiles.sfx.powerup) {
-        try {
-            const sound = audioFiles.sfx.powerup.cloneNode();
-            sound.volume = 0.5;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
-    
-    // Web Audio API 폴백
+    // HTML5 Audio 파일이 있으면 사용, 없거나 재생 실패 시 합성음
+    if (tryPlaySfxFile('powerup', 0.5, synthItemSound)) return;
+    synthItemSound();
+}
+
+// 아이템 획득 합성음 (Web Audio API 폴백)
+function synthItemSound() {
     if (!audioContext) return;
     
     const now = audioContext.currentTime;
@@ -280,40 +292,19 @@ function playItemSound() {
 // 플레이어 우주선
 // 폭탄 효과음
 function playBombSound() {
-    if (audioFiles.sfx.bomb) {
-        try {
-            const sound = audioFiles.sfx.bomb.cloneNode();
-            sound.volume = 0.6;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('bomb', 0.6, synthExplosionSound)) return;
     // 폭발음으로 대체
     playExplosionSound();
 }
 
 // 승리 효과음
 function playVictorySound() {
-    if (audioFiles.sfx.victory) {
-        try {
-            const sound = audioFiles.sfx.victory.cloneNode();
-            sound.volume = 0.6;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('victory', 0.6, null)) return;
 }
 
 // 피격 효과음
 function playHitSound() {
-    if (audioFiles.sfx.hit) {
-        try {
-            const sound = audioFiles.sfx.hit.cloneNode();
-            sound.volume = 0.4;
-            sound.play().catch(e => {});
-            return;
-        } catch (e) {}
-    }
+    if (tryPlaySfxFile('hit', 0.4, synthExplosionSound)) return;
     // 폭발음으로 대체
     playExplosionSound();
 }
